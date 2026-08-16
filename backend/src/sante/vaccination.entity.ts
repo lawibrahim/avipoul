@@ -46,14 +46,21 @@ export class Vaccination extends Model {
   @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
   declare created_by: string | null;
 
+  @ForeignKey(() => User)
+  @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
+  declare updated_by: string | null;
+
   @BelongsTo(() => Cycle)
   cycle!: Cycle;
 
   @BelongsTo(() => ProduitVeterinaire)
   produit_veterinaire!: ProduitVeterinaire;
 
-  @BelongsTo(() => User)
+  @BelongsTo(() => User, 'created_by')
   creator!: User;
+
+  @BelongsTo(() => User, 'updated_by')
+  updatedBy!: User;
 
   @CreatedAt
   @Column({ type: DataType.DATE, allowNull: false })

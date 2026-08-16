@@ -9,8 +9,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   Table,
   Thead,
   Tbody,
@@ -33,6 +31,7 @@ import { ventesService } from '../services/ventes.service';
 import { creatorLabel } from '../utils/creatorLabel';
 import ConfirmModal from '../components/ConfirmModal';
 import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
 
 const STATUT_PAIEMENT_LABELS: Record<string, string> = {
   paye: 'Payé',
@@ -68,11 +67,10 @@ const formatDate = (d: string) =>
 export default function Validations() {
   const location = useLocation();
   const locationState = location.state as { focus?: string; cycleId?: string } | null;
+  const toast = useAppToast();
 
   const [data, setData] = useState<AVaiderData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [busyId, setBusyId] = useState<string | null>(null);
   const [ignored, setIgnored] = useState<{ ventes: string[]; stocks: string[]; mortalites: string[]; risques: string[] }>({
     ventes: [],
@@ -95,7 +93,7 @@ export default function Validations() {
       const d = await validationsService.getAVaider();
       setData(d);
     } catch {
-      setError('Erreur lors du chargement des opérations à valider');
+      toast.error('Erreur lors du chargement des opérations à valider');
     } finally {
       setLoading(false);
     }
@@ -144,11 +142,6 @@ export default function Validations() {
     if (remaining === 0) setFocus(null);
   }, [focus, focusCycleId, data, ignored]);
 
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
   const ignore = (type: 'ventes' | 'stocks' | 'mortalites' | 'risques', id: string) => {
     setIgnored((prev) => ({ ...prev, [type]: [...prev[type], id] }));
   };
@@ -156,10 +149,10 @@ export default function Validations() {
   const run = async (promise: Promise<unknown>, msg: string) => {
     try {
       await promise;
-      showSuccess(msg);
+      toast.success(msg);
       loadData();
     } catch {
-      setError('Erreur lors de l\'opération');
+      toast.error('Erreur lors de l\'opération');
     } finally {
       setBusyId(null);
     }
@@ -220,20 +213,6 @@ export default function Validations() {
           <Badge bg="danger.1" color="white" px={3} py={1} borderRadius="full">{risques.length} risques</Badge>
         </HStack>
       </HStack>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
 
       <Card
         bg="surface.1"

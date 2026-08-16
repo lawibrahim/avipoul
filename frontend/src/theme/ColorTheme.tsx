@@ -27,6 +27,7 @@ const semanticTokens = {
 
     'accent.1': { default: 'blue.500', _dark: '#90CDF4' },
     'accent.2': { default: 'blue.600', _dark: 'blue.300' },
+    'accent.3': { default: '#3182CE', _dark: '#90CDF4'},
     'accent.60': { default: 'blue.300', _dark: 'blue.200' },
     'accent.bg': { default: 'rgba(66, 153, 225, 0.10)', _dark: 'rgba(144, 205, 244, 0.10)' },
     'accent.bdr': { default: 'rgba(66, 153, 225, 0.30)', _dark: 'rgba(144, 205, 244, 0.26)' },

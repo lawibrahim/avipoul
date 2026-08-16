@@ -20,6 +20,11 @@ export class RisquesService {
           as: 'creator',
           attributes: ['id', 'nom', 'prenom'],
         },
+        {
+          model: User,
+          as: 'updatedBy',
+          attributes: ['id', 'nom', 'prenom'],
+        },
       ],
       order: [['created_at', 'DESC']],
     });
@@ -32,6 +37,11 @@ export class RisquesService {
         {
           model: User,
           as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+        {
+          model: User,
+          as: 'updatedBy',
           attributes: ['id', 'nom', 'prenom'],
         },
       ],
@@ -47,6 +57,11 @@ export class RisquesService {
           as: 'creator',
           attributes: ['id', 'nom', 'prenom'],
         },
+        {
+          model: User,
+          as: 'updatedBy',
+          attributes: ['id', 'nom', 'prenom'],
+        },
       ],
     });
     if (!risque) throw new NotFoundException(`Risque #${id} non trouvé`);
@@ -60,9 +75,9 @@ export class RisquesService {
     });
   }
 
-  async update(id: string, dto: UpdateRisqueDto) {
+  async update(id: string, dto: UpdateRisqueDto, userId?: string) {
     const risque = await this.findOne(id);
-    await risque.update(dto);
+    await risque.update({ ...dto, updated_by: userId || null });
     return risque;
   }
 

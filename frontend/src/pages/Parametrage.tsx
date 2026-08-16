@@ -11,8 +11,6 @@ import {
   VStack,
   HStack,
   Flex,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Badge,
   RadioGroup,
@@ -22,6 +20,7 @@ import {
   Icon,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
+import TableLoading from '../components/TableLoading';
 import {
   FiDownload,
   FiDollarSign,
@@ -37,7 +36,9 @@ import type { Parametrage } from '../services/parametrages.service';
 import { remisesService, RemiseTypeClient, RemiseVolume } from '../services/remises.service';
 import { exportService } from '../services/export.service';
 import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
 import { useAuth } from '../contexts/AuthContext';
+import { ConflitRowDot } from '../components/ConflitCell';
 import { authService } from '../services/auth.service';
 import { utilisateursService } from '../services/utilisateurs.service';
 
@@ -97,8 +98,6 @@ export default function Parametrage() {
   const [data, setData] = useState<Parametrage | null>(null);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
-  const [success, setSuccess] = useState(false);
-  const [error, setError] = useState('');
   const [remisesTypeClient, setRemisesTypeClient] = useState<RemiseTypeClient>({});
   const [remisesVolume, setRemisesVolume] = useState<RemiseVolume[]>([]);
   const [loadingRemises, setLoadingRemises] = useState(true);
@@ -106,6 +105,7 @@ export default function Parametrage() {
   const [remiseMode, setRemiseMode] = useState<'type_client' | 'volume' | 'aucun'>('type_client');
   const [exporting, setExporting] = useState(false);
 
+  const toast = useAppToast();
   const { user, refreshProfile } = useAuth();
   const [profilForm, setProfilForm] = useState({ 
     nom: user?.nom || '', 
@@ -117,13 +117,14 @@ export default function Parametrage() {
   const [passwordForm, setPasswordForm] = useState({ mot_de_passe_actuel: '', nouveau_mot_de_passe: '', confirmation: '' });
   const [savingProfil, setSavingProfil] = useState(false);
   const [savingPassword, setSavingPassword] = useState(false);
-  const [profilError, setProfilError] = useState('');
-  const [profilSuccess, setProfilSuccess] = useState('');
 
   useEffect(() => {
     parametragesService.getCurrent()
-      .then((res) => setData(res))
-      .catch(() => setError('Erreur lors du chargement du paramétrage'))
+      .then((res) => {
+        setData(res);
+        if (!res) toast.info('Aucun paramétrage actif. Définissez les valeurs par défaut ci-dessous.');
+      })
+      .catch(() => toast.error('Erreur lors du chargement du paramétrage'))
       .finally(() => setLoading(false));
   }, []);
 
@@ -145,8 +146,6 @@ export default function Parametrage() {
   const handleSave = async () => {
     if (!data) return;
     setSaving(true);
-    setError('');
-    setSuccess(false);
     try {
       const updated = await parametragesService.updateCurrent({
         cout_standard_poussin: data.cout_standard_poussin,
@@ -161,10 +160,9 @@ export default function Parametrage() {
         duree_phase_nettoyage: data.duree_phase_nettoyage,
       });
       setData(updated);
-      setSuccess(true);
-      setTimeout(() => setSuccess(false), 3000);
+      toast.success('Paramétrage sauvegardé avec succès');
     } catch {
-      setError('Erreur lors de la sauvegarde');
+      toast.error('Erreur lors de la sauvegarde');
     } finally {
       setSaving(false);
     }
@@ -183,7 +181,7 @@ export default function Parametrage() {
           ),
       });
     } catch {
-      setError('Erreur lors de l\'export des données brutes');
+      toast.error('Erreur lors de l\'export des données brutes');
     } finally {
       setExporting(false);
     }
@@ -192,8 +190,6 @@ export default function Parametrage() {
   const handleSaveProfil = async () => {
     if (!user) return;
     setSavingProfil(true);
-    setProfilError('');
-    setProfilSuccess('');
     try {
       await utilisateursService.update(user.id, { 
         nom: profilForm.nom,
@@ -202,10 +198,10 @@ export default function Parametrage() {
         telephone: profilForm.telephone,
         adresse: profilForm.adresse,
       });
-      setProfilSuccess('Profil mis à jour avec succès');
+      toast.success('Profil mis à jour avec succès');
       await refreshProfile();
     } catch {
-      setProfilError('Erreur lors de la mise à jour du profil');
+      toast.error('Erreur lors de la mise à jour du profil');
     } finally {
       setSavingProfil(false);
     }
@@ -213,25 +209,23 @@ export default function Parametrage() {
 
   const handleChangePassword = async () => {
     if (passwordForm.nouveau_mot_de_passe !== passwordForm.confirmation) {
-      setProfilError('La confirmation ne correspond pas au nouveau mot de passe');
+      toast.error('La confirmation ne correspond pas au nouveau mot de passe');
       return;
     }
     if (passwordForm.nouveau_mot_de_passe.length < 6) {
-      setProfilError('Le mot de passe doit contenir au moins 6 caractères');
+      toast.error('Le mot de passe doit contenir au moins 6 caractères');
       return;
     }
     setSavingPassword(true);
-    setProfilError('');
-    setProfilSuccess('');
     try {
       await authService.changePassword({
         mot_de_passe_actuel: passwordForm.mot_de_passe_actuel,
         nouveau_mot_de_passe: passwordForm.nouveau_mot_de_passe,
       });
-      setProfilSuccess('Mot de passe modifié avec succès');
+      toast.success('Mot de passe modifié avec succès');
       setPasswordForm({ mot_de_passe_actuel: '', nouveau_mot_de_passe: '', confirmation: '' });
     } catch {
-      setProfilError('Erreur lors du changement de mot de passe');
+      toast.error('Erreur lors du changement de mot de passe');
     } finally {
       setSavingPassword(false);
     }
@@ -247,7 +241,10 @@ export default function Parametrage() {
     <VStack spacing={6} align="stretch">
       <Flex justify="space-between" align={{ base: "flex-start", sm: "center" }} flexWrap="wrap" gap={3}>
         <Box>
-          <Heading size={{ base: "md", md: "lg" }} color="text.1">Paramétrage</Heading>
+          <Heading size={{ base: "md", md: "lg" }} color="text.1">
+            <ConflitRowDot entity="parametrages" recordId={data?.id || ''} />
+            Paramétrage
+          </Heading>
           <Text mt={1} fontSize={{ base: "sm", md: "ms" }} color="text.3">
             Valeurs par défaut, remises et compte utilisateur
           </Text>
@@ -256,27 +253,6 @@ export default function Parametrage() {
           Configuration globale
         </Badge>
       </Flex>
-
-      {!data && (
-        <Alert bg="warning.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          Aucun paramétrage actif. Définissez les valeurs par défaut ci-dessous.
-        </Alert>
-      )}
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          Paramétrage sauvegardé avec succès.
-        </Alert>
-      )}
 
       <Card bg="surface.1" borderColor="border.1" borderWidth="1px">
         <CardBody>
@@ -377,7 +353,7 @@ export default function Parametrage() {
             <Heading size="md" color="text.1" fontSize={{ base: "ms", md: "md" }}>Remises par type de client</Heading>
           </HStack>
           {loadingRemises ? (
-            <PageLoading size="sm" py={6} />
+            <TableLoading label="Chargement des remises…" py={6} minH={80} />
           ) : (
             <>
               <Box opacity={remiseMode === 'type_client' ? 1 : 0.5} pointerEvents={remiseMode === 'type_client' ? 'auto' : 'none'}>
@@ -468,10 +444,9 @@ export default function Parametrage() {
                           remisesService.updateRemiseVolume(r.seuil_min, r.seuil_max, r.remise_pct)
                         ),
                       ]);
-                      setSuccess(true);
-                      setTimeout(() => setSuccess(false), 3000);
+                      toast.success('Remises sauvegardées avec succès');
                     } catch {
-                      setError('Erreur lors de la sauvegarde des remises');
+                      toast.error('Erreur lors de la sauvegarde des remises');
                     } finally {
                       setSavingRemises(false);
                     }
@@ -494,20 +469,6 @@ export default function Parametrage() {
             <Icon as={FiUser} color="accent.1" boxSize={4} />
             <Heading size="md" color="text.1" fontSize={{ base: "ms", md: "md" }}>Mon profil</Heading>
           </HStack>
-          
-          {profilError && (
-            <Alert bg="danger.1" color="white" borderRadius="md" size="sm" mb={4}>
-              <AlertIcon />
-              {profilError}
-            </Alert>
-          )}
-          
-          {profilSuccess && (
-            <Alert bg="success.1" color="white" borderRadius="md" size="sm" mb={4}>
-              <AlertIcon />
-              {profilSuccess}
-            </Alert>
-          )}
           
           <SimpleGrid columns={{ base: 1, md: 2 }} spacing={4}>
             <Box>

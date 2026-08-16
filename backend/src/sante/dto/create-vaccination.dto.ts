@@ -1,6 +1,10 @@
-import { IsNotEmpty, IsString, IsOptional, IsBoolean, IsUUID } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsBoolean, IsUUID, IsDateString } from 'class-validator';
 
 export class CreateVaccinationDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsNotEmpty()
   @IsUUID()
   cycle_id!: string;
@@ -28,4 +32,8 @@ export class CreateVaccinationDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsDateString()
+  updated_at?: string;
 }

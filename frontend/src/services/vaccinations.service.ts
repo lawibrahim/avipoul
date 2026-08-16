@@ -1,4 +1,5 @@
 import api from './api';
+import { generateUUID } from '../utils/uuid';
 
 export interface Vaccination {
   id: string;
@@ -28,7 +29,7 @@ export const vaccinationsService = {
     api.get<Vaccination[]>(`/cycles/${cycleId}/vaccinations`).then((r) => r.data),
 
   create: (data: CreateVaccinationPayload) =>
-    api.post<Vaccination>('/vaccinations', data).then((r) => r.data),
+    api.post<Vaccination>('/vaccinations', { id: generateUUID(), ...data }).then((r) => r.data),
 
   update: (id: string, data: Partial<CreateVaccinationPayload>) =>
     api.put<Vaccination>(`/vaccinations/${id}`, data).then((r) => r.data),

@@ -13,8 +13,6 @@ import {
   Text,
   VStack,
   Badge,
-  Alert,
-  AlertIcon,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
 import {
@@ -26,7 +24,9 @@ import {
 } from 'react-icons/fi';
 import { cyclesService, VerificationCloture } from '../services/cycles.service';
 import { useAuth } from '../contexts/AuthContext';
+import { useConnectivity } from '../contexts/ConnectivityContext';
 import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
 
 function CheckRow({
   label,
@@ -78,19 +78,26 @@ export default function Cloture() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const { isOnline } = useConnectivity();
 
   const [summary, setSummary] = useState<VerificationCloture | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [cloturing, setCloturing] = useState(false);
+
+  const toast = useAppToast();
 
   const loadData = useCallback(async () => {
     if (!id) return;
     try {
       const s = await cyclesService.verificationCloture(id);
       setSummary(s);
+      if (s.statut === 'cloture') {
+        toast.info('Ce cycle est déjà clôturé. Consultez son bilan dans la page Bilans.');
+      } else if (s.cloturable) {
+        toast.info('Tout est en ordre — ce cycle peut être clôturé.');
+      }
     } catch {
-      setError('Erreur lors du chargement du résumé du cycle');
+      toast.error('Erreur lors du chargement du résumé du cycle');
     } finally {
       setLoading(false);
     }
@@ -100,14 +107,20 @@ export default function Cloture() {
 
   const handleCloture = async () => {
     if (!id) return;
+    if (!isOnline) {
+      toast.error(
+        'La clôture nécessite une connexion en ligne pour vérifier la synchronisation de l\'équipe.',
+      );
+      return;
+    }
     setCloturing(true);
-    setError('');
     try {
       await cyclesService.cloture(id);
+      toast.success('Cycle clôturé avec succès');
       navigate('/bilans');
     } catch (err) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
-      setError(axiosErr.response?.data?.message || 'Erreur lors de la clôture du cycle');
+      toast.error(axiosErr.response?.data?.message || 'Erreur lors de la clôture du cycle');
     } finally {
       setCloturing(false);
     }
@@ -170,6 +183,14 @@ export default function Cloture() {
     ? `${m.validees}/${m.total} enregistrements validés`
     : `${m.non_validees} enregistrement(s) non validé(s)`;
 
+  const appareils = summary.appareils_en_retard ?? [];
+  const syncOk = appareils.length === 0;
+  const syncSub = syncOk
+    ? "Tous les appareils de l'équipe sont synchronisés."
+    : `${appareils.length} appareil(s) non synchronisé(s) : ${appareils
+        .map((a) => `${a.nom} ${a.prenom ?? ''}`.trim())
+        .join(', ')}. Ils doivent synchroniser avant la clôture.`;
+
   return (
     <VStack spacing={5} align="stretch" maxW={{ base: '100%', md: '900px' }} mx="auto" px={{ base: 4, md: 0 }}>
       <HStack justify="space-between" flexWrap="wrap" gap={2}>
@@ -192,20 +213,6 @@ export default function Cloture() {
           {summary.statut === 'cloture' ? 'Clôturé' : 'En cours'}
         </Badge>
       </HStack>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
-      {summary.statut === 'cloture' && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          Ce cycle est déjà clôturé. Consultez son bilan dans la page Bilans.
-        </Alert>
-      )}
 
       <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
         {[
@@ -264,6 +271,11 @@ export default function Cloture() {
               linkState={{ focus: 'mortalites', cycleId: summary.cycle_id }}
               onLink={goTo}
             />
+            <CheckRow
+              label="Synchronisation de l'équipe"
+              sublabel={syncSub}
+              ok={syncOk}
+            />
           </VStack>
         </CardBody>
       </Card>
@@ -291,57 +303,58 @@ export default function Cloture() {
         </Card>
       )}
 
-      {summary.cloturable && summary.statut === 'en_cours' ? (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          Tout est en ordre — ce cycle peut être clôturé.
-        </Alert>
-      ) : summary.statut === 'en_cours' ? (
-        <Alert
-          bg="danger.1"
-          color="white"
-          borderRadius="md"
-          size="sm"
-          alignItems="flex-start"
-        >
-          <AlertIcon />
-          <Box flex="1">
-            <Text fontSize={responsiveText.sm} fontWeight="bold">Clôture impossible</Text>
-            {summary.en_attente.map((item) => (
-              <Text key={item.code} fontSize={responsiveText.sm}>
-                • {item.count} {item.label}
-              </Text>
-            ))}
-          </Box>
-        </Alert>
-      ) : null}
+      {summary.statut === 'en_cours' && !summary.cloturable && (
+        <Box bg="danger.1" color="white" borderRadius="md" p={3}>
+          <Text fontSize={responsiveText.sm} fontWeight="bold">Clôture impossible</Text>
+          {summary.en_attente.map((item) => (
+            <Text key={item.code} fontSize={responsiveText.sm}>
+              • {item.count} {item.label}
+            </Text>
+          ))}
+        </Box>
+      )}
 
       {summary.statut === 'en_cours' && (
-        <HStack justify="flex-end">
-          {summary.cloturable ? (
-            <Button
-              size="sm"
-              bg="danger.1"
-              color="white"
-              _hover={{ opacity: 0.8 }}
-              onClick={handleCloture}
-              isLoading={cloturing}
-              fontWeight="bold"
-            >
-              Clôturer le cycle
-            </Button>
-          ) : (
-            <Button
-              size="sm"
-              variant="ghost"
-              color="accent.1"
-              rightIcon={<FiArrowRight />}
-              onClick={() => goTo('/a-valider', { focus: 'all', cycleId: summary.cycle_id })}
-            >
-              Voir les validations
-            </Button>
+        <VStack spacing={3} align="stretch">
+          {!isOnline && (
+            <Box bg="warning.1" color="white" borderRadius="md" p={3}>
+              <Text fontSize="sm" fontWeight="bold">Connexion requise</Text>
+              <Text fontSize="sm">
+                La clôture se fait uniquement en ligne : reconnectez-vous et
+                synchronisez avant de clôturer le cycle.
+              </Text>
+            </Box>
           )}
-        </HStack>
+          <HStack justify="flex-end">
+            {summary.cloturable && isOnline ? (
+              <Button
+                size="sm"
+                bg="danger.1"
+                color="white"
+                _hover={{ opacity: 0.8 }}
+                onClick={handleCloture}
+                isLoading={cloturing}
+                fontWeight="bold"
+              >
+                Clôturer le cycle
+              </Button>
+            ) : syncOk ? (
+              <Button
+                size="sm"
+                variant="ghost"
+                color="accent.1"
+                rightIcon={<FiArrowRight />}
+                onClick={() => goTo('/a-valider', { focus: 'all', cycleId: summary.cycle_id })}
+              >
+                Voir les validations
+              </Button>
+            ) : (
+              <Text fontSize="sm" color="text.3">
+                Demandez aux membres concernés de synchroniser leur appareil.
+              </Text>
+            )}
+          </HStack>
+        </VStack>
       )}
     </VStack>
   );

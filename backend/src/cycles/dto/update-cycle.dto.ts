@@ -20,6 +20,10 @@ export class UpdateCycleDto {
   @IsOptional()
   @IsPositive()
   cout_achat_poussins?: number;
+
+  @IsOptional()
+  @IsDateString()
+  updated_at?: string;
 }
 
 export class UpdatePhaseDto {

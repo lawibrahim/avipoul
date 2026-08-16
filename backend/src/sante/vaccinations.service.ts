@@ -33,6 +33,11 @@ export class VaccinationsService {
           as: 'creator',
           attributes: ['id', 'nom', 'prenom'],
         },
+        {
+          model: User,
+          as: 'updatedBy',
+          attributes: ['id', 'nom', 'prenom'],
+        },
       ],
     });
     if (!vaccination) {
@@ -43,6 +48,7 @@ export class VaccinationsService {
 
   async create(dto: CreateVaccinationDto, userId?: string) {
     return this.vaccinationModel.create({
+      id: dto.id,
       cycle_id: dto.cycle_id,
       produit_id: dto.produit_id || null,
       produit: dto.produit,
@@ -54,9 +60,9 @@ export class VaccinationsService {
     });
   }
 
-  async update(id: string, dto: Partial<CreateVaccinationDto>) {
+  async update(id: string, dto: Partial<CreateVaccinationDto>, userId?: string) {
     const vaccination = await this.findOne(id);
-    await vaccination.update(dto);
+    await vaccination.update({ ...dto, updated_by: userId || null });
     return vaccination;
   }
 

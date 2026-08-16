@@ -5,11 +5,14 @@ import {
   PrimaryKey,
   DataType,
   HasMany,
+  BelongsTo,
+  ForeignKey,
   CreatedAt,
   UpdatedAt,
   DeletedAt,
 } from 'sequelize-typescript';
 import { Vente } from '../ventes/vente.entity.js';
+import { User } from '../auth/user.entity.js';
 
 @Table({ tableName: 'clients', timestamps: true, paranoid: true })
 export class Client extends Model {
@@ -39,8 +42,15 @@ export class Client extends Model {
   @Column({ type: DataType.TEXT, allowNull: true })
   declare notes: string | null;
 
+  @ForeignKey(() => User)
+  @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
+  declare updated_by: string | null;
+
   @HasMany(() => Vente)
   ventes!: Vente[];
+
+  @BelongsTo(() => User)
+  updatedBy!: User;
 
   @CreatedAt
   @Column({ type: DataType.DATE, allowNull: false })

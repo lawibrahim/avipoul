@@ -1,4 +1,5 @@
 import api from './api';
+import { generateUUID } from '../utils/uuid';
 
 export interface Depense {
   id: string;
@@ -11,6 +12,7 @@ export interface Depense {
 }
 
 export interface CreateDepensePayload {
+  id?: string;
   cycle_id: string;
   categorie: 'poussins' | 'aliments' | 'veterinaire' | 'infrastructure' | 'imprevu';
   montant: number;
@@ -23,7 +25,7 @@ export const depensesService = {
     api.get<Depense[]>(`/cycles/${cycleId}/depenses`).then((r) => r.data),
 
   create: (data: CreateDepensePayload) =>
-    api.post<Depense>('/depenses', data).then((r) => r.data),
+    api.post<Depense>('/depenses', { id: generateUUID(), ...data }).then((r) => r.data),
 
   update: (id: string, data: Partial<CreateDepensePayload>) =>
     api.put<Depense>(`/depenses/${id}`, data).then((r) => r.data),

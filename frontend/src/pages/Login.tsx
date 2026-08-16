@@ -11,8 +11,6 @@ import {
   InputRightElement,
   Text,
   VStack,
-  Alert,
-  AlertIcon,
   IconButton,
 } from '@chakra-ui/react';
 import { FiEye, FiEyeOff, FiMoon, FiSun } from 'react-icons/fi';
@@ -22,27 +20,27 @@ import logoLight from '../assets/img/logo-png--3x.png';
 import logo from '../assets/img/logo.png';
 import { useThemeMode } from '../theme/ThemeMode';
 import PoultryBackground from '../components/PoultryBackground';
+import { useAppToast } from '../components/AppToast';
 
 export default function Login() {
   const [email, setEmail] = useState('');
   const [motDePasse, setMotDePasse] = useState('');
   const [showPassword, setShowPassword] = useState(false);
-  const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const toast = useAppToast();
   const { colorMode, toggleThemeMode } = useThemeMode();
   const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
     setLoading(true);
     try {
       await login(email, motDePasse);
       navigate('/dashboard');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
-      setError(axiosErr.response?.data?.message || 'Erreur de connexion');
+      toast.error(axiosErr.response?.data?.message || 'Erreur de connexion');
     } finally {
       setLoading(false);
     }
@@ -114,13 +112,6 @@ export default function Login() {
             </HStack>
             <Text color="text.3" fontSize="sm">Gestion avipoul — Connexion</Text>
           </VStack>
-
-          {error && (
-            <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-              <AlertIcon />
-              {error}
-            </Alert>
-          )}
 
           <VStack spacing={4} w="full">
             <Box w="full">

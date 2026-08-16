@@ -1,5 +1,6 @@
 import api from './api';
 import { downloadProgress } from './downloadProgress';
+import { generateUUID } from '../utils/uuid';
 
 export type CategorieProduit = 'poulet_vif' | 'poulet_abattu' | 'poulet_entier' | 'poulet_fermier' | 'poulet_morceaux' | 'poulet_cuisse' | 'poulet_ailes';
 
@@ -29,6 +30,7 @@ export interface Vente {
 }
 
 export interface CreateVentePayload {
+  id?: string;
   cycle_id: string;
   client_id?: string;
   quantite: number;
@@ -61,7 +63,7 @@ export const ventesService = {
     api.get<Vente[]>('/ventes').then((r) => r.data),
 
   create: (data: CreateVentePayload) =>
-    api.post<Vente>('/ventes', data).then((r) => r.data),
+    api.post<Vente>('/ventes', { id: generateUUID(), ...data }).then((r) => r.data),
 
   update: (id: string, data: Partial<CreateVentePayload>) =>
     api.put<Vente>(`/ventes/${id}`, data).then((r) => r.data),

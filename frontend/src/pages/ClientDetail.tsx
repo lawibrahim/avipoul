@@ -30,11 +30,8 @@ import {
   Td,
   Text,
   VStack,
-  Alert,
-  AlertIcon,
   Badge,
   Tooltip,
-  useToast,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
 import { FiArrowLeft, FiPlus, FiDownload, FiEye, FiChevronDown } from 'react-icons/fi';
@@ -44,6 +41,7 @@ import { cyclesService, Cycle } from '../services/cycles.service';
 import { ventesService, CreateVentePayload, CategorieProduit } from '../services/ventes.service';
 import { santeService, Mortalite } from '../services/sante.service';
 import { useAuth } from '../contexts/AuthContext';
+import { useAppToast } from '../components/AppToast';
 
 const TYPE_LABELS: Record<string, string> = {
   menage: 'Ménage',
@@ -81,7 +79,6 @@ export default function ClientDetail() {
   const [client, setClient] = useState<Client | null>(null);
   const [ventes, setVentes] = useState<ClientVente[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [filterStatut, setFilterStatut] = useState('tous');
   const [showVenteForm, setShowVenteForm] = useState(false);
   const [currentCycle, setCurrentCycle] = useState<Cycle | null>(null);
@@ -98,11 +95,10 @@ export default function ClientDetail() {
   });
   const [submittingVente, setSubmittingVente] = useState(false);
   const [venteError, setVenteError] = useState('');
-  const [venteSuccess, setVenteSuccess] = useState('');
   const [showVenteErrorModal, setShowVenteErrorModal] = useState(false);
   const [venteErrorMessage, setVenteErrorMessage] = useState('');
   const [pdfLoading, setPdfLoading] = useState(false);
-  const toast = useToast();
+  const toast = useAppToast();
 
   const loadData = useCallback(async () => {
     if (!id) return;
@@ -123,7 +119,7 @@ export default function ClientDetail() {
         setVenteForm((prev) => ({ ...prev, cycle_id: enCours.id, client_id: id }));
       }
     } catch {
-      setError('Erreur lors du chargement des données');
+      toast.error('Erreur lors du chargement des données');
     } finally {
       setLoading(false);
     }
@@ -139,7 +135,7 @@ export default function ClientDetail() {
       const { client_id, ...rest } = venteForm;
       const payload = { ...rest, ...(client_id ? { client_id } : {}) };
       await ventesService.create(payload);
-      setVenteSuccess('Vente créée avec succès');
+      toast.success('Vente créée avec succès');
       setShowVenteForm(false);
       setVenteForm({
         cycle_id: currentCycle?.id || '',
@@ -153,7 +149,6 @@ export default function ClientDetail() {
       });
       const updatedVentes = await clientsService.getVentes(id!);
       setVentes(updatedVentes);
-      setTimeout(() => setVenteSuccess(''), 3000);
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       const msg = axiosErr.response?.data?.message || 'Erreur lors de la création de la vente';
@@ -231,7 +226,7 @@ export default function ClientDetail() {
           ),
       });
     } catch {
-      toast({ title: 'Erreur lors du téléchargement', status: 'error', duration: 3000 });
+      toast.error('Erreur lors du téléchargement');
     } finally {
       setPdfLoading(false);
     }
@@ -248,22 +243,14 @@ export default function ClientDetail() {
 
   if (!client) {
     return (
-      <Alert bg="danger.1" color="white" borderRadius="md">
-        <AlertIcon />
-        Client non trouvé.
-      </Alert>
+      <Box textAlign="center" py={12}>
+        <Text color="text.2">Client non trouvé.</Text>
+      </Box>
     );
   }
 
   return (
     <VStack spacing={6} align="stretch">
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
       <HStack justify="space-between" flexWrap="wrap" gap={4}>
         <HStack spacing={1}>
           <Button
@@ -463,13 +450,6 @@ export default function ClientDetail() {
           )}
         </CardBody>
       </Card>
-
-      {venteSuccess && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {venteSuccess}
-        </Alert>
-      )}
 
       <Modal isOpen={showVenteForm} onClose={() => setShowVenteForm(false)} size="lg" isCentered>
         <ModalOverlay />

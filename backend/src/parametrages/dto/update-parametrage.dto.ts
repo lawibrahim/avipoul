@@ -1,5 +1,6 @@
 import {
   IsBoolean,
+  IsDateString,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -59,4 +60,8 @@ export class UpdateParametrageDto {
   @IsInt()
   @Min(1)
   duree_phase_nettoyage?: number;
+
+  @IsOptional()
+  @IsDateString()
+  updated_at?: string;
 }

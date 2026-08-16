@@ -1,4 +1,4 @@
-import { IsNotEmpty, IsString, IsOptional, IsBoolean } from 'class-validator';
+import { IsNotEmpty, IsString, IsOptional, IsBoolean, IsDateString } from 'class-validator';
 
 export class CreateRisqueDto {
   @IsNotEmpty()
@@ -20,4 +20,8 @@ export class CreateRisqueDto {
   @IsOptional()
   @IsBoolean()
   actif?: boolean;
+
+  @IsOptional()
+  @IsDateString()
+  updated_at?: string;
 }

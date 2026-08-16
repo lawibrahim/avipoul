@@ -57,6 +57,7 @@ import { responsiveText } from '../../theme/designTokens';
 import ConfirmModal from '../ConfirmModal';
 import { Search } from '../search/Search';
 import ProfilModal from '../ProfilModal';
+import OfflineBanner from '../OfflineBanner';
 
 interface NavItemProps {
   icon: React.ReactNode;
@@ -421,6 +422,7 @@ function Navbar({ onCalculatorOpen, onMobileMenuOpen, isMobileSidebarOpen }: { o
           color="text.2"
           onClick={() => setShowSearch(true)}
         />
+        <OfflineBanner />
         <Tooltip label="Notifications" placement="bottom">
           <Box
             position="relative"
@@ -443,7 +445,7 @@ function Navbar({ onCalculatorOpen, onMobileMenuOpen, isMobileSidebarOpen }: { o
                 position="absolute"
                 top={0}
                 right={0}
-                bg="red.400"
+                bg="accent.3"
                 color="white"
                 borderRadius="full"
                 fontSize="10px"
@@ -664,7 +666,7 @@ export default function DashboardLayout() {
             scrollRef={contentRef}
             orientation="y"
             top={0}
-            bottom={0}
+            bottom="0.5px"
             right={0}
             thumbCrossSize={4}
             thumbColor="accent.60"

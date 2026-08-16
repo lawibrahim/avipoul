@@ -56,14 +56,22 @@ export class CyclesController {
 
   @Roles('admin', 'comptable')
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateCycleDto) {
-    return this.cyclesService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateCycleDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.cyclesService.update(id, dto, req.user.id);
   }
 
   @Roles('admin', 'comptable')
   @Patch(':id/phase')
-  updatePhase(@Param('id') id: string, @Body() dto: UpdatePhaseDto) {
-    return this.cyclesService.updatePhase(id, dto.phase);
+  updatePhase(
+    @Param('id') id: string,
+    @Body() dto: UpdatePhaseDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.cyclesService.updatePhase(id, dto.phase, req.user.id);
   }
 
   @Roles('admin')

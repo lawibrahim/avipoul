@@ -13,8 +13,6 @@ import {
   MenuItem,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -29,6 +27,7 @@ import {
   Divider,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
+import TableLoading from '../components/TableLoading';
 import { FiPlus, FiTrash2, FiCheck, FiChevronDown } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { santeService, Mortalite, CreateMortalitePayload } from '../services/sante.service';
@@ -36,16 +35,19 @@ import { vaccinationsService, Vaccination, CreateVaccinationPayload } from '../s
 import ConfirmModal from '../components/ConfirmModal';
 import { responsiveText } from '../theme/designTokens';
 import { creatorLabel } from '../utils/creatorLabel';
+import { useAppToast } from '../components/AppToast';
+import { ConflitCell, ConflitRowDot } from '../components/ConflitCell';
 
 export default function Sante() {
+  const toast = useAppToast();
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [selectedCycle, setSelectedCycle] = useState('');
   const [selectedCycleData, setSelectedCycleData] = useState<Cycle | null>(null);
   const [mortalites, setMortalites] = useState<Mortalite[]>([]);
   const [vaccinations, setVaccinations] = useState<Vaccination[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [mortalitesLoading, setMortalitesLoading] = useState(true);
+  const [vaccinationsLoading, setVaccinationsLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [deleteType, setDeleteType] = useState<'mortalite' | 'vaccination'>('mortalite');
@@ -74,49 +76,49 @@ export default function Sante() {
           setSelectedCycleData(first);
         }
       })
-      .catch(() => setError('Erreur lors du chargement des cycles'))
+      .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
   }, []);
 
   const loadMortalites = useCallback(async () => {
     if (!selectedCycle) return;
+    setMortalitesLoading(true);
     try {
       const data = await santeService.getByCycle(selectedCycle);
       setMortalites(data);
     } catch {
-      setError('Erreur lors du chargement des mortalités');
+      toast.error('Erreur lors du chargement des mortalités');
+    } finally {
+      setMortalitesLoading(false);
     }
   }, [selectedCycle]);
 
   const loadVaccinations = useCallback(async () => {
     if (!selectedCycle) return;
+    setVaccinationsLoading(true);
     try {
       const data = await vaccinationsService.getByCycle(selectedCycle);
       setVaccinations(data);
     } catch {
-      setError('Erreur lors du chargement des vaccinations');
+      toast.error('Erreur lors du chargement des vaccinations');
+    } finally {
+      setVaccinationsLoading(false);
     }
   }, [selectedCycle]);
 
   useEffect(() => { loadMortalites(); loadVaccinations(); }, [loadMortalites, loadVaccinations]);
 
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
   const handleMortaliteSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCycle) return;
     setSubmitting(true);
-    setError('');
     try {
       await santeService.create(selectedCycle, mortaliteForm);
-      showSuccess('Mortalité enregistrée');
+      toast.success('Mortalité enregistrée');
       setMortaliteForm({ date: new Date().toISOString().slice(0, 10), nombre: 0, cause: '' });
       await loadMortalites();
     } catch {
-      setError('Erreur lors de l\'enregistrement');
+      toast.error('Erreur lors de l\'enregistrement');
     } finally {
       setSubmitting(false);
     }
@@ -126,14 +128,13 @@ export default function Sante() {
     e.preventDefault();
     if (!selectedCycle) return;
     setSubmitting(true);
-    setError('');
     try {
       await vaccinationsService.create({ ...vaccinationForm, cycle_id: selectedCycle });
-      showSuccess('Vaccination planifiée');
+      toast.success('Vaccination planifiée');
       setVaccinationForm({ cycle_id: '', produit: '', date_prevue: new Date().toISOString().slice(0, 10), rappel: false, notes: '' });
       await loadVaccinations();
     } catch {
-      setError('Erreur lors de la planification');
+      toast.error('Erreur lors de la planification');
     } finally {
       setSubmitting(false);
     }
@@ -142,10 +143,10 @@ export default function Sante() {
   const handleMarquerRealisee = async (v: Vaccination) => {
     try {
       await vaccinationsService.update(v.id, { date_realisee: new Date().toISOString().slice(0, 10) });
-      showSuccess('Vaccination marquée comme réalisée');
+      toast.success('Vaccination marquée comme réalisée');
       await loadVaccinations();
     } catch {
-      setError('Erreur lors de la mise à jour');
+      toast.error('Erreur lors de la mise à jour');
     }
   };
 
@@ -159,9 +160,9 @@ export default function Sante() {
         await vaccinationsService.remove(deleteTargetId);
         setVaccinations((prev) => prev.filter((v) => v.id !== deleteTargetId));
       }
-      showSuccess('Entrée supprimée');
+      toast.success('Entrée supprimée');
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteTargetId(null);
     }
@@ -178,19 +179,6 @@ export default function Sante() {
   return (
     <VStack spacing={6} align="stretch">
       <Heading size={{ base: "md", md: "lg" }} color="text.1">Santé</Heading>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
 
       <Box>
         <Text mb={1} fontSize={{ base: "md", md: "md" }} color="text.2">Sélectionner un cycle</Text>
@@ -268,7 +256,9 @@ export default function Sante() {
             </CardBody>
           </Card>
         )}
-        {mortalites.length === 0 ? (
+        {mortalitesLoading ? (
+          <TableLoading label="Chargement des mortalités…" py={6} minH={80} />
+        ) : mortalites.length === 0 ? (
           <Text color="text.3" fontSize="sm" textAlign="center" py={4}>Aucune mortalité enregistrée.</Text>
         ) : (
           <Box overflowX="auto">
@@ -324,7 +314,9 @@ export default function Sante() {
             </CardBody>
           </Card>
         )}
-        {vaccinations.length === 0 ? (
+        {vaccinationsLoading ? (
+          <TableLoading label="Chargement des vaccinations…" py={6} minH={80} />
+        ) : vaccinations.length === 0 ? (
           <Text color="text.3" fontSize={{ base: "sm", md: "ms" }} textAlign="center" py={4}>Aucune vaccination planifiée.</Text>
         ) : (
           <Box overflowX="auto">
@@ -341,9 +333,16 @@ export default function Sante() {
               <Tbody>
                 {vaccinations.map((v) => (
                   <Tr key={v.id}>
-                    <Td color="text.2" fontWeight="medium">{v.produit}</Td>
-                    <Td color="text.2">{new Date(v.date_prevue).toLocaleDateString('fr-FR')}</Td>
-                    <Td color="text.2">{v.date_realisee ? new Date(v.date_realisee).toLocaleDateString('fr-FR') : '—'}</Td>
+                    <Td color="text.2" fontWeight="medium">
+                      <ConflitRowDot entity="vaccinations" recordId={v.id} />
+                      <ConflitCell entity="vaccinations" recordId={v.id} field="produit">{v.produit}</ConflitCell>
+                    </Td>
+                    <Td color="text.2">
+                      <ConflitCell entity="vaccinations" recordId={v.id} field="date_prevue">{new Date(v.date_prevue).toLocaleDateString('fr-FR')}</ConflitCell>
+                    </Td>
+                    <Td color="text.2">
+                      <ConflitCell entity="vaccinations" recordId={v.id} field="date_realisee">{v.date_realisee ? new Date(v.date_realisee).toLocaleDateString('fr-FR') : '—'}</ConflitCell>
+                    </Td>
                     <Td>
                       <Badge fontSize={responsiveText.xs} colorScheme={v.date_realisee ? 'green' : 'orange'}>
                         {v.date_realisee ? 'Réalisée' : 'En attente'}

@@ -16,7 +16,11 @@ RETURNS trigger
 LANGUAGE plpgsql
 AS $$
 BEGIN
-  NEW.updated_at = now();
+  IF NEW.updated_at IS DISTINCT FROM OLD.updated_at THEN
+    NULL;
+  ELSE
+    NEW.updated_at = now();
+  END IF;
   RETURN NEW;
 END;
 $$;
@@ -67,6 +71,7 @@ CREATE TABLE IF NOT EXISTS parametrages (
   duree_phase_nettoyage integer NOT NULL DEFAULT 2,
   actif boolean NOT NULL DEFAULT true,
   created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -101,6 +106,7 @@ CREATE TABLE IF NOT EXISTS cycles (
   bilan_cout_revient_par_poulet numeric(10,2),
   bilan_seuil_rentabilite numeric(12,2),
   created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT cycles_numero_unique UNIQUE (numero_cycle),
@@ -160,6 +166,7 @@ CREATE TABLE IF NOT EXISTS mouvements_stock (
   valide_le timestamptz,
   valide_par uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT mouvements_stock_type_check CHECK (type_stock IN ('aliment', 'vaccin', 'litiere')),
   CONSTRAINT mouvements_stock_sens_check CHECK (sens IN ('entree', 'sortie')),
   CONSTRAINT mouvements_stock_quantite_positive CHECK (quantite > 0)
@@ -167,6 +174,12 @@ CREATE TABLE IF NOT EXISTS mouvements_stock (
 
 CREATE INDEX IF NOT EXISTS mouvements_stock_cycle_idx ON mouvements_stock(cycle_id, date DESC);
 CREATE INDEX IF NOT EXISTS mouvements_stock_type_idx ON mouvements_stock(type_stock);
+
+DROP TRIGGER IF EXISTS mouvements_stock_set_updated_at ON mouvements_stock;
+CREATE TRIGGER mouvements_stock_set_updated_at
+BEFORE UPDATE ON mouvements_stock
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
 
 -- Produits vétérinaires suivis individuellement (péremption, seuils de
 -- rupture) — complète mouvements_stock pour le suivi détaillé de la V0.4.
@@ -206,11 +219,18 @@ CREATE TABLE IF NOT EXISTS mortalites (
   valide_le timestamptz,
   valide_par uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT mortalites_nombre_positive CHECK (nombre > 0)
 );
 
 CREATE UNIQUE INDEX IF NOT EXISTS mortalites_cycle_date_unique ON mortalites(cycle_id, date);
 CREATE INDEX IF NOT EXISTS mortalites_cycle_idx ON mortalites(cycle_id, date DESC);
+
+DROP TRIGGER IF EXISTS mortalites_set_updated_at ON mortalites;
+CREATE TRIGGER mortalites_set_updated_at
+BEFORE UPDATE ON mortalites
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
 
 CREATE TABLE IF NOT EXISTS vaccinations (
   id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
@@ -222,6 +242,7 @@ CREATE TABLE IF NOT EXISTS vaccinations (
   rappel boolean NOT NULL DEFAULT false,
   notes text,
   created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now()
 );
@@ -248,7 +269,9 @@ CREATE TABLE IF NOT EXISTS depenses (
   date date NOT NULL DEFAULT current_date,
   description text,
   created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT depenses_categorie_check CHECK (categorie IN (
     'poussins', 'aliments', 'veterinaire', 'infrastructure', 'imprevu'
   )),
@@ -257,6 +280,12 @@ CREATE TABLE IF NOT EXISTS depenses (
 
 CREATE INDEX IF NOT EXISTS depenses_cycle_idx ON depenses(cycle_id, date DESC);
 CREATE INDEX IF NOT EXISTS depenses_categorie_idx ON depenses(categorie);
+
+DROP TRIGGER IF EXISTS depenses_set_updated_at ON depenses;
+CREATE TRIGGER depenses_set_updated_at
+BEFORE UPDATE ON depenses
+FOR EACH ROW
+EXECUTE FUNCTION set_updated_at();
 
 -- Mouvements de trésorerie (encaissements, réinvestissements) — support de
 -- l'exigence 5.4 "suivi de la trésorerie disponible et du montant réinvesti".
@@ -288,6 +317,7 @@ CREATE TABLE IF NOT EXISTS clients (
   contact text,
   adresse text,
   notes text,
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   deleted_at timestamptz,
@@ -320,6 +350,7 @@ CREATE TABLE IF NOT EXISTS ventes (
   created_by uuid REFERENCES users(id) ON DELETE SET NULL,
   valide_le timestamptz,
   valide_par uuid REFERENCES users(id) ON DELETE SET NULL,
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT ventes_quantite_positive CHECK (quantite > 0),
@@ -412,6 +443,7 @@ CREATE TABLE IF NOT EXISTS risques (
   seuil_alerte text,
   actif boolean NOT NULL DEFAULT true,
   created_by uuid REFERENCES users(id) ON DELETE SET NULL,
+  updated_by uuid REFERENCES users(id) ON DELETE SET NULL,
   created_at timestamptz NOT NULL DEFAULT now(),
   updated_at timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT risques_categorie_check CHECK (categorie IN (
@@ -481,6 +513,32 @@ CREATE TABLE IF NOT EXISTS factures (
 );
 
 CREATE INDEX IF NOT EXISTS factures_vente_idx ON factures(vente_id);
+
+-- ============================================================================
+-- Synchronisation hors-ligne — registre des appareils
+-- Barrière de clôture : la clôture d'un cycle est bloquée tant qu'un appareil
+-- de l'équipe n'a pas synchronisé récemment (évite les clôtures sur données
+-- partielles quand un membre est hors-ligne).
+-- ============================================================================
+
+CREATE TABLE IF NOT EXISTS devices (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  device_id text NOT NULL UNIQUE,
+  user_id uuid NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+  last_seen_at timestamptz NOT NULL DEFAULT now(),
+  last_sync_at timestamptz,
+  pending_count integer NOT NULL DEFAULT 0,
+  created_at timestamptz NOT NULL DEFAULT now(),
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS devices_user_idx ON devices(user_id);
+
+DROP TRIGGER IF EXISTS devices_set_updated_at ON devices;
+CREATE TRIGGER devices_set_updated_at
+  BEFORE UPDATE ON devices
+  FOR EACH ROW
+  EXECUTE FUNCTION set_updated_at();
 
 -- ============================================================================
 -- Vues utilitaires

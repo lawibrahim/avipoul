@@ -6,8 +6,6 @@ import {
   Button,
   HStack,
   Heading,
-  Alert,
-  AlertIcon,
   Text,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
@@ -15,6 +13,7 @@ import { FiArrowLeft, FiDownload, FiChevronLeft, FiChevronRight } from 'react-ic
 import { ventesService } from '../services/ventes.service';
 import { clientsService, Client } from '../services/clients.service';
 import { cyclesService, Cycle } from '../services/cycles.service';
+import { useAppToast } from '../components/AppToast';
 
 export default function FactureGroupeePreview() {
   const { clientId, cycleId } = useParams<{ clientId: string; cycleId: string }>();
@@ -26,13 +25,13 @@ export default function FactureGroupeePreview() {
   const [cycle, setCycle] = useState<Cycle | null>(null);
   const [clientCycles, setClientCycles] = useState<Cycle[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [pdfLoading, setPdfLoading] = useState(false);
+
+  const toast = useAppToast();
 
   const loadHtml = useCallback(async () => {
     if (!clientId || !cycleId) return;
     setLoading(true);
-    setError('');
     try {
       const [htmlRes, c, cy] = await Promise.all([
         ventesService.exportFactureGroupeeHtml(clientId, cycleId),
@@ -43,7 +42,7 @@ export default function FactureGroupeePreview() {
       setClient(c);
       setCycle(cy);
     } catch {
-      setError('Erreur lors du chargement de la facture groupée');
+      toast.error('Erreur lors du chargement de la facture groupée');
     } finally {
       setLoading(false);
     }
@@ -89,7 +88,6 @@ export default function FactureGroupeePreview() {
   const handleDownloadPdf = async () => {
     if (!clientId || !cycleId) return;
     setPdfLoading(true);
-    setError('');
     try {
       await startDownload({
         fileName: `facture-groupee-${client?.nom || clientId}-cycle-${cycle?.numero_cycle || cycleId}.pdf`,
@@ -99,7 +97,7 @@ export default function FactureGroupeePreview() {
           ),
       });
     } catch {
-      setError('Erreur lors du téléchargement du PDF. Vérifiez que le service PDF est actif.');
+      toast.error('Erreur lors du téléchargement du PDF. Vérifiez que le service PDF est actif.');
     } finally {
       setPdfLoading(false);
     }
@@ -107,13 +105,6 @@ export default function FactureGroupeePreview() {
 
   return (
     <Box h="100%" display="flex" flexDirection="column">
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm" mb={3}>
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
       <HStack justify="space-between" mb={4} flexWrap="wrap" gap={3}>
         <HStack spacing={3}>
           <Button

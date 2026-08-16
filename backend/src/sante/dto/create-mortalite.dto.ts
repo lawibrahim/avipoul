@@ -5,9 +5,14 @@ import {
   IsPositive,
   IsOptional,
   IsString,
+  IsUUID,
 } from 'class-validator';
 
 export class CreateMortaliteDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsNotEmpty()
   @IsString()
   cycle_id!: string;

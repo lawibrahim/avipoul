@@ -15,8 +15,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -38,6 +36,7 @@ import {
   InputLeftElement,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
+import TableLoading from '../components/TableLoading';
 import { FiPlus, FiTrash2, FiEdit2, FiSearch, FiExternalLink, FiCheckCircle, FiDownload, FiEye, FiChevronDown } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { ventesService, Vente, CreateVentePayload, CATEGORIE_PRODUIT_LABELS, CategorieProduit } from '../services/ventes.service';
@@ -49,6 +48,8 @@ import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import { responsiveText } from '../theme/designTokens';
 import { creatorLabel } from '../utils/creatorLabel';
+import { useAppToast } from '../components/AppToast';
+import { ConflitCell, ConflitRowDot, ConflitTr } from '../components/ConflitCell';
 
 const MODE_PAIEMENT_LABELS: Record<string, string> = {
   especes: 'Espèces',
@@ -76,6 +77,7 @@ export default function Ventes() {
   const navigate = useNavigate();
   const { cycleId: urlCycleId } = useParams<{ cycleId?: string }>();
   const { user } = useAuth();
+  const toast = useAppToast();
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [clients, setClients] = useState<Client[]>([]);
   const [selectedCycle, setSelectedCycle] = useState('');
@@ -83,8 +85,7 @@ export default function Ventes() {
   const [ventes, setVentes] = useState<Vente[]>([]);
   const [mortalites, setMortalites] = useState<Mortalite[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [ventesLoading, setVentesLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -131,17 +132,20 @@ export default function Ventes() {
           setForm((prev) => ({ ...prev, cycle_id: target.id }));
         }
       })
-      .catch(() => setError('Erreur lors du chargement des données'))
+      .catch(() => toast.error('Erreur lors du chargement des données'))
       .finally(() => setLoading(false));
   }, []);
 
   const loadVentes = useCallback(async () => {
     if (!selectedCycle) return;
+    setVentesLoading(true);
     try {
       const data = await ventesService.getByCycle(selectedCycle);
       setVentes(data);
     } catch {
-      setError('Erreur lors du chargement des ventes');
+      toast.error('Erreur lors du chargement des ventes');
+    } finally {
+      setVentesLoading(false);
     }
   }, [selectedCycle]);
 
@@ -153,11 +157,6 @@ export default function Ventes() {
       .then((m) => setMortalites(m))
       .catch(() => setMortalites([]));
   }, [selectedCycle]);
-
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -173,15 +172,14 @@ export default function Ventes() {
     }
 
     setSubmitting(true);
-    setError('');
     try {
       const payload = { ...form, cycle_id: selectedCycle };
       if (editingId) {
         await ventesService.update(editingId, payload);
-        showSuccess('Vente modifiée');
+        toast.success('Vente modifiée');
       } else {
         await ventesService.create(payload);
-        showSuccess('Vente ajoutée');
+        toast.success('Vente ajoutée');
       }
       setEditingId(null);
       setForm({
@@ -197,7 +195,7 @@ export default function Ventes() {
       await loadVentes();
     } catch (err: unknown) {
       console.error('Erreur création vente:', (err as any)?.response?.data);
-      setError(editingId ? 'Erreur lors de la modification' : "Erreur lors de l'ajout");
+      toast.error(editingId ? 'Erreur lors de la modification' : "Erreur lors de l'ajout");
     } finally {
       setSubmitting(false);
     }
@@ -240,9 +238,9 @@ export default function Ventes() {
     try {
       await ventesService.remove(deleteTargetId);
       setVentes((prev) => prev.filter((v) => v.id !== deleteTargetId));
-      showSuccess('Vente supprimée');
+      toast.success('Vente supprimée');
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteTargetId(null);
     }
@@ -254,9 +252,9 @@ export default function Ventes() {
       setVentes((prev) =>
         prev.map((v) => (v.id === id ? { ...v, statut_paiement: 'paye' as const } : v))
       );
-      showSuccess('Vente marquée comme payée');
+      toast.success('Vente marquée comme payée');
     } catch {
-      setError('Erreur lors de la mise à jour du statut');
+      toast.error('Erreur lors de la mise à jour du statut');
     }
   };
 
@@ -273,7 +271,7 @@ export default function Ventes() {
           ),
       });
     } catch {
-      setError('Erreur lors de la génération de la facture. Vérifiez que le service PDF est actif.');
+      toast.error('Erreur lors de la génération de la facture. Vérifiez que le service PDF est actif.');
     } finally {
       setPdfLoadingId(null);
     }
@@ -290,7 +288,7 @@ export default function Ventes() {
           ),
       });
     } catch {
-      setError('Erreur lors de l\'export CSV');
+      toast.error('Erreur lors de l\'export CSV');
     } finally {
       setExporting(false);
     }
@@ -365,19 +363,6 @@ export default function Ventes() {
         </Button>
       </HStack>
 
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
-
       <Box>
         <Text mb={1} fontSize={responsiveText.md} color="text.2">Sélectionner un cycle</Text>
         <Menu>
@@ -399,7 +384,7 @@ export default function Ventes() {
               ? `Cycle #${cycles.find(c => c.id === selectedCycle)?.numero_cycle} - ${new Date(cycles.find(c => c.id === selectedCycle)?.date_reception || '').toLocaleDateString('fr-FR')}`
               : 'Sélectionner un cycle'}
           </MenuButton>
-          <MenuList bg="surface.1" borderColor="border.1">
+          <MenuList bg="surface.1" borderColor="border.1" maxH="300px" overflowY="auto">
             {cycles.map((c) => (
               <MenuItem
                 key={c.id}
@@ -713,7 +698,9 @@ export default function Ventes() {
         </Menu>
       </HStack>
 
-      {filteredVentes.length === 0 ? (
+      {ventesLoading ? (
+        <TableLoading label="Chargement des ventes…" />
+      ) : filteredVentes.length === 0 ? (
         <Text color="text.3" fontSize="sm" textAlign="center" py={6}>
           {ventes.length === 0 ? 'Aucune vente enregistrée.' : 'Aucune vente ne correspond aux filtres.'}
         </Text>
@@ -737,12 +724,19 @@ export default function Ventes() {
             </Thead>
             <Tbody>
               {paginatedVentes.map((v) => (
-                <Tr key={v.id}>
-                  <Td color="text.2">{new Date(v.date).toLocaleDateString('fr-FR')}</Td>
+                <ConflitTr key={v.id} entity="ventes" recordId={v.id}>
+                  <Td color="text.2">
+                    <ConflitRowDot entity="ventes" recordId={v.id} />
+                    <ConflitCell entity="ventes" recordId={v.id} field="date">
+                      {new Date(v.date).toLocaleDateString('fr-FR')}
+                    </ConflitCell>
+                  </Td>
                   <Td>
                     {v.client ? (
                       <HStack spacing={1}>
-                        <Text color="accent.1" fontSize="sm">{v.client.nom}</Text>
+                        <ConflitCell entity="ventes" recordId={v.id} field="client_id">
+                          <Text color="accent.1" fontSize="sm">{v.client.nom}</Text>
+                        </ConflitCell>
                         <Tooltip label="Voir le client">
                           <IconButton
                             aria-label="Voir le client"
@@ -758,22 +752,42 @@ export default function Ventes() {
                       <Text color="text.3" fontSize="sm">—</Text>
                     )}
                   </Td>
-                  <Td color="text.2" fontSize="sm">{CATEGORIE_PRODUIT_LABELS[v.categorie_produit] || '—'}</Td>
-                  <Td color="text.2">{v.quantite}</Td>
-                  <Td color="text.2">{Number(v.prix_unitaire).toLocaleString('fr-FR')} KMF</Td>
+                  <Td color="text.2" fontSize="sm">
+                    <ConflitCell entity="ventes" recordId={v.id} field="categorie_produit">
+                      {CATEGORIE_PRODUIT_LABELS[v.categorie_produit] || '—'}
+                    </ConflitCell>
+                  </Td>
+                  <Td color="text.2">
+                    <ConflitCell entity="ventes" recordId={v.id} field="quantite">
+                      {v.quantite}
+                    </ConflitCell>
+                  </Td>
+                  <Td color="text.2">
+                    <ConflitCell entity="ventes" recordId={v.id} field="prix_unitaire">
+                      {Number(v.prix_unitaire).toLocaleString('fr-FR')} KMF
+                    </ConflitCell>
+                  </Td>
                   <Td color="text.2">
                     {Number(v.remise) > 0 ? (
-                      <Text fontSize="sm" color="orange.300">-{Number(v.remise).toLocaleString('fr-FR')} KMF</Text>
+                      <ConflitCell entity="ventes" recordId={v.id} field="remise">
+                        <Text fontSize="sm" color="orange.300">-{Number(v.remise).toLocaleString('fr-FR')} KMF</Text>
+                      </ConflitCell>
                     ) : (
                       <Text fontSize="sm" color="text.3">—</Text>
                     )}
                   </Td>
                   <Td color="text.2">{(Number(v.quantite) * Number(v.prix_unitaire) - Number(v.remise || 0)).toLocaleString('fr-FR')} KMF</Td>
-                  <Td color="text.2">{MODE_PAIEMENT_LABELS[v.mode_paiement] || v.mode_paiement}</Td>
+                  <Td color="text.2">
+                    <ConflitCell entity="ventes" recordId={v.id} field="mode_paiement">
+                      {MODE_PAIEMENT_LABELS[v.mode_paiement] || v.mode_paiement}
+                    </ConflitCell>
+                  </Td>
                   <Td>
-                    <Badge bg={STATUT_COLORS[v.statut_paiement] || 'surface.3'} color="white" fontSize="xs">
-                      {STATUT_PAIEMENT_LABELS[v.statut_paiement] || v.statut_paiement}
-                    </Badge>
+                    <ConflitCell entity="ventes" recordId={v.id} field="statut_paiement">
+                      <Badge bg={STATUT_COLORS[v.statut_paiement] || 'surface.3'} color="white" fontSize="xs">
+                        {STATUT_PAIEMENT_LABELS[v.statut_paiement] || v.statut_paiement}
+                      </Badge>
+                    </ConflitCell>
                   </Td>
                   <Td color="text.3" fontSize="xs">{creatorLabel(v.creator)}</Td>
                   <Td>
@@ -839,7 +853,7 @@ export default function Ventes() {
                     </HStack>
                     )}
                   </Td>
-                </Tr>
+                </ConflitTr>
               ))}
             </Tbody>
           </Table>

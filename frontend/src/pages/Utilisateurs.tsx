@@ -13,8 +13,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   Table,
   Thead,
   Tbody,
@@ -41,6 +39,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { utilisateursService, Utilisateur, CreateUtilisateurPayload } from '../services/utilisateurs.service';
 import ConfirmModal from '../components/ConfirmModal';
 import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
 
 const ROLE_LABELS: Record<string, string> = {
   admin: 'Administrateur',
@@ -56,10 +55,9 @@ const ROLE_COLORS: Record<string, string> = {
 
 export default function Utilisateurs() {
   const { user } = useAuth();
+  const toast = useAppToast();
   const [utilisateurs, setUtilisateurs] = useState<Utilisateur[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -88,13 +86,8 @@ export default function Utilisateurs() {
   const loadUtilisateurs = () => {
     utilisateursService.getAll()
       .then(setUtilisateurs)
-      .catch(() => setError('Erreur lors du chargement des utilisateurs'))
+      .catch(() => toast.error('Erreur lors du chargement des utilisateurs'))
       .finally(() => setLoading(false));
-  };
-
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
   };
 
   const openCreate = () => {
@@ -119,7 +112,6 @@ export default function Utilisateurs() {
 
   const handleSave = async () => {
     setSubmitting(true);
-    setError('');
     try {
       if (editingId) {
         const payload: Record<string, unknown> = {
@@ -131,15 +123,15 @@ export default function Utilisateurs() {
           role: form.role,
         };
         await utilisateursService.update(editingId, payload);
-        showSuccess('Utilisateur modifié');
+        toast.success('Utilisateur modifié');
       } else {
         await utilisateursService.create(form);
-        showSuccess('Utilisateur créé');
+        toast.success('Utilisateur créé');
       }
       onClose();
       loadUtilisateurs();
     } catch {
-      setError(editingId ? 'Erreur lors de la modification' : "Erreur lors de la création");
+      toast.error(editingId ? 'Erreur lors de la modification' : "Erreur lors de la création");
     } finally {
       setSubmitting(false);
     }
@@ -150,9 +142,9 @@ export default function Utilisateurs() {
     try {
       await utilisateursService.remove(deleteTargetId);
       setUtilisateurs((prev) => prev.filter((u) => u.id !== deleteTargetId));
-      showSuccess('Utilisateur supprimé');
+      toast.success('Utilisateur supprimé');
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteTargetId(null);
     }
@@ -163,7 +155,7 @@ export default function Utilisateurs() {
       await utilisateursService.toggleActif(u.id);
       setUtilisateurs((prev) => prev.map((p) => p.id === u.id ? { ...p, actif: !p.actif } : p));
     } catch {
-      setError('Erreur lors de la mise à jour');
+      toast.error('Erreur lors de la mise à jour');
     }
   };
 
@@ -180,21 +172,8 @@ export default function Utilisateurs() {
         </Button>
       </HStack>
 
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
-
       {utilisateurs.length === 0 ? (
-        <Text color="text.3" textAlign="center" py={6}>Aucun utilisateur enregistré.</Text>
+        <Text color="text.3" fontSize="sm" textAlign="center" py={6}>Aucun utilisateur enregistré.</Text>
       ) : (
         <Box overflowX="auto">
           <Table size="sm" variant="simple">

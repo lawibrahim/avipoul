@@ -47,8 +47,12 @@ export class RisquesController {
 
   @Roles('admin', 'comptable')
   @Put(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateRisqueDto) {
-    return this.risquesService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateRisqueDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.risquesService.update(id, dto, req.user.id);
   }
 
   @Roles('admin', 'comptable')

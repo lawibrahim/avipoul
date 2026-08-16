@@ -9,21 +9,19 @@ import {
   Input,
   Text,
   VStack,
-  Alert,
-  AlertIcon,
   HStack,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
 import { FiArrowLeft } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
 
 export default function CreateCycle() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(false);
   const [checking, setChecking] = useState(true);
   const [enCoursCycle, setEnCoursCycle] = useState<Cycle | null>(null);
-  const [error, setError] = useState('');
   const [form, setForm] = useState({
     numero_cycle: '',
     date_reception: new Date().toISOString().slice(0, 10),
@@ -39,16 +37,18 @@ export default function CreateCycle() {
       .finally(() => setChecking(false));
   }, []);
 
+  const toast = useAppToast();
+
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError('');
     setLoading(true);
     try {
       await cyclesService.create(form);
+      toast.success('Cycle créé avec succès');
       navigate('/cycles');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
-      setError(axiosErr.response?.data?.message || 'Erreur lors de la création');
+      toast.error(axiosErr.response?.data?.message || 'Erreur lors de la création');
     } finally {
       setLoading(false);
     }
@@ -75,22 +75,15 @@ export default function CreateCycle() {
 
       <Heading size={{ base: "sm", md: "lg" }} color="text.1">Nouveau cycle</Heading>
 
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
       {enCoursCycle && (
-        <Alert
+        <Box
           bg="orange.400"
           color="white"
           borderRadius="md"
-          size="sm"
+          p={3}
+          display="flex"
           alignItems="flex-start"
         >
-          <AlertIcon />
           <Box flex="1">
             <Text fontSize="sm" fontWeight="bold">
               Un cycle est déjà en cours (#{enCoursCycle.numero_cycle})
@@ -109,7 +102,7 @@ export default function CreateCycle() {
               Clôturer le cycle en cours
             </Button>
           </Box>
-        </Alert>
+        </Box>
       )}
 
       <Card bg="surface.1" borderColor="border.1" borderWidth="1px">

@@ -6,14 +6,13 @@ import {
   Button,
   HStack,
   Heading,
-  Alert,
-  AlertIcon,
   Text,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
 import { FiArrowLeft, FiDownload, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import api from '../services/api';
+import { useAppToast } from '../components/AppToast';
 
 export default function RapportPreview() {
   const { id } = useParams<{ id: string }>();
@@ -24,13 +23,13 @@ export default function RapportPreview() {
   const [cycle, setCycle] = useState<Cycle | null>(null);
   const [allCycles, setAllCycles] = useState<Cycle[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [pdfLoading, setPdfLoading] = useState(false);
+
+  const toast = useAppToast();
 
   const loadHtml = useCallback(async () => {
     if (!id) return;
     setLoading(true);
-    setError('');
     try {
       const [htmlRes, c] = await Promise.all([
         api.get<string>(`/rapports/cycle/${id}/html`, { responseType: 'text' }),
@@ -39,7 +38,7 @@ export default function RapportPreview() {
       setHtmlContent(htmlRes.data);
       setCycle(c);
     } catch {
-      setError('Erreur lors du chargement du rapport');
+      toast.error('Erreur lors du chargement du rapport');
     } finally {
       setLoading(false);
     }
@@ -78,7 +77,6 @@ export default function RapportPreview() {
   const handleDownloadPdf = async () => {
     if (!id || !cycle) return;
     setPdfLoading(true);
-    setError('');
     try {
       await startDownload({
         fileName: `rapport-cycle-${cycle.numero_cycle || id}.pdf`,
@@ -88,7 +86,7 @@ export default function RapportPreview() {
           ),
       });
     } catch {
-      setError('Erreur lors du téléchargement du PDF. Vérifiez que le service PDF est actif.');
+      toast.error('Erreur lors du téléchargement du PDF. Vérifiez que le service PDF est actif.');
     } finally {
       setPdfLoading(false);
     }
@@ -96,13 +94,6 @@ export default function RapportPreview() {
 
   return (
     <Box h="100%" display="flex" flexDirection="column">
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm" mb={3}>
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
       <HStack justify="space-between" mb={4} flexWrap="wrap" gap={3}>
         <HStack spacing={3}>
           <Button

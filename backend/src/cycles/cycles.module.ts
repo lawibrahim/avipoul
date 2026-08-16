@@ -9,9 +9,10 @@ import { Parametrage } from '../parametrages/parametrage.entity.js';
 import { Risque } from '../risques/risque.entity.js';
 import { CyclesService } from './cycles.service.js';
 import { CyclesController } from './cycles.controller.js';
+import { SyncModule } from '../sync/sync.module.js';
 
 @Module({
-  imports: [SequelizeModule.forFeature([Cycle, Mortalite, MouvementStock, Depense, Vente, Parametrage, Risque])],
+  imports: [SequelizeModule.forFeature([Cycle, Mortalite, MouvementStock, Depense, Vente, Parametrage, Risque]), SyncModule],
   controllers: [CyclesController],
   providers: [CyclesService],
   exports: [CyclesService],
