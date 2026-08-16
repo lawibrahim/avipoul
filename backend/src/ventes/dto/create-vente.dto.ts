@@ -6,9 +6,14 @@ import {
   IsOptional,
   IsPositive,
   IsString,
+  IsUUID,
 } from 'class-validator';
 
 export class CreateVenteDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsNotEmpty()
   @IsString()
   cycle_id!: string;
@@ -44,4 +49,8 @@ export class CreateVenteDto {
 
   @IsOptional()
   remise?: number;
+
+  @IsOptional()
+  @IsDateString()
+  updated_at?: string;
 }

@@ -1,5 +1,7 @@
 import api from './api';
 import { downloadProgress } from './downloadProgress';
+import { generateUUID } from '../utils/uuid';
+import type { AppareilEnRetard } from './sync.service';
 
 export interface Cycle {
   id: string;
@@ -26,6 +28,7 @@ export interface Cycle {
 }
 
 export interface CreateCyclePayload {
+  id?: string;
   numero_cycle: string;
   date_reception: string;
   effectif_initial: number;
@@ -39,6 +42,7 @@ export interface VerificationCloture {
   cloturable: boolean;
   en_attente: { code: string; label: string; count: number }[];
   recommandations: { code: string; label: string; count: number }[];
+  appareils_en_retard?: AppareilEnRetard[];
   effectif: {
     initial: number;
     morts: number;
@@ -77,7 +81,7 @@ export const cyclesService = {
     api.get<Cycle>(`/cycles/${id}`).then((r) => r.data),
 
   create: (data: CreateCyclePayload) =>
-    api.post<Cycle>('/cycles', data).then((r) => r.data),
+    api.post<Cycle>('/cycles', { id: generateUUID(), ...data }).then((r) => r.data),
 
   update: (id: string, data: Partial<CreateCyclePayload>) =>
     api.patch<Cycle>(`/cycles/${id}`, data).then((r) => r.data),

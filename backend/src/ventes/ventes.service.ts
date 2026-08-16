@@ -6,6 +6,7 @@ import { Cycle } from '../cycles/cycle.entity.js';
 import { Mortalite } from '../sante/mortalite.entity.js';
 import { Client } from '../clients/client.entity.js';
 import { User } from '../auth/user.entity.js';
+import { Conflit } from '../conflits/conflit.entity.js';
 import { RemisesService } from '../remises/remises.service.js';
 import { CreateVenteDto } from './dto/create-vente.dto.js';
 
@@ -20,6 +21,8 @@ export class VentesService {
     private readonly mortaliteModel: typeof Mortalite,
     @InjectModel(Client)
     private readonly clientModel: typeof Client,
+    @InjectModel(Conflit)
+    private readonly conflitModel: typeof Conflit,
     @Inject(RemisesService)
     private readonly remisesService: RemisesService,
   ) {}
@@ -35,6 +38,11 @@ export class VentesService {
         {
           model: User,
           as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+        {
+          model: User,
+          as: 'updatedBy',
           attributes: ['id', 'nom', 'prenom'],
         },
       ],
@@ -54,6 +62,11 @@ export class VentesService {
           as: 'creator',
           attributes: ['id', 'nom', 'prenom'],
         },
+        {
+          model: User,
+          as: 'updatedBy',
+          attributes: ['id', 'nom', 'prenom'],
+        },
       ],
     });
   }
@@ -68,6 +81,11 @@ export class VentesService {
         {
           model: User,
           as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+        {
+          model: User,
+          as: 'updatedBy',
           attributes: ['id', 'nom', 'prenom'],
         },
       ],
@@ -146,6 +164,7 @@ export class VentesService {
     const remiseMontant = Number(((montantTotal * remisePct) / 100).toFixed(2));
 
     return this.venteModel.create({
+      id: dto.id,
       cycle_id: dto.cycle_id,
       client_id: dto.client_id,
       quantite: dto.quantite,
@@ -159,7 +178,7 @@ export class VentesService {
     });
   }
 
-  async update(id: string, dto: Partial<CreateVenteDto>) {
+  async update(id: string, dto: Partial<CreateVenteDto>, userId?: string) {
     const vente = await this.venteModel.findByPk(id);
     if (!vente) {
       throw new NotFoundException(`Vente #${id} non trouvée`);
@@ -180,7 +199,7 @@ export class VentesService {
       }
     }
 
-    await vente.update(dto);
+    await vente.update({ ...dto, updated_by: userId || null });
     return vente;
   }
 
@@ -190,6 +209,7 @@ export class VentesService {
       throw new NotFoundException(`Vente #${id} non trouvée`);
     }
     await vente.destroy();
+    await this.conflitModel.destroy({ where: { entity: 'ventes', record_id: id } });
     return { message: 'Vente supprimée' };
   }
 }

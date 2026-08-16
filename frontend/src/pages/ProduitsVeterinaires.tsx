@@ -13,8 +13,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -38,6 +36,7 @@ import PageLoading from '../components/PageLoading';
 import { FiPlus, FiTrash2, FiEdit2, FiAlertTriangle, FiChevronDown } from 'react-icons/fi';
 import { produitsService, ProduitVeterinaire, CreateProduitPayload } from '../services/produits.service';
 import ConfirmModal from '../components/ConfirmModal';
+import { useAppToast } from '../components/AppToast';
 
 const TYPE_LABELS: Record<string, string> = {
   vaccin: 'Vaccin',
@@ -49,10 +48,9 @@ const TYPE_LABELS: Record<string, string> = {
 const ITEMS_PER_PAGE = 10;
 
 export default function ProduitsVeterinaires() {
+  const toast = useAppToast();
   const [produits, setProduits] = useState<ProduitVeterinaire[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
@@ -76,13 +74,8 @@ export default function ProduitsVeterinaires() {
   const loadProduits = () => {
     produitsService.getAll()
       .then(setProduits)
-      .catch(() => setError('Erreur lors du chargement des produits'))
+      .catch(() => toast.error('Erreur lors du chargement des produits'))
       .finally(() => setLoading(false));
-  };
-
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
   };
 
   const openCreate = () => {
@@ -106,19 +99,18 @@ export default function ProduitsVeterinaires() {
 
   const handleSave = async () => {
     setSubmitting(true);
-    setError('');
     try {
       if (editingId) {
         await produitsService.update(editingId, form);
-        showSuccess('Produit modifié');
+        toast.success('Produit modifié');
       } else {
         await produitsService.create(form);
-        showSuccess('Produit ajouté');
+        toast.success('Produit ajouté');
       }
       onClose();
       loadProduits();
     } catch {
-      setError(editingId ? 'Erreur lors de la modification' : "Erreur lors de l'ajout");
+      toast.error(editingId ? 'Erreur lors de la modification' : "Erreur lors de l'ajout");
     } finally {
       setSubmitting(false);
     }
@@ -129,9 +121,9 @@ export default function ProduitsVeterinaires() {
     try {
       await produitsService.remove(deleteTargetId);
       setProduits((prev) => prev.filter((p) => p.id !== deleteTargetId));
-      showSuccess('Produit supprimé');
+      toast.success('Produit supprimé');
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteTargetId(null);
     }
@@ -170,19 +162,6 @@ export default function ProduitsVeterinaires() {
           Nouveau produit
         </Button>
       </HStack>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
 
       <HStack spacing={2} flexWrap="wrap">
         <Button size="xs" variant={filterType === 'tous' ? 'solid' : 'ghost'} bg={filterType === 'tous' ? 'accent.1' : 'transparent'} color={filterType === 'tous' ? 'gray.900' : 'text.2'} onClick={() => setFilterType('tous')}>Tous</Button>

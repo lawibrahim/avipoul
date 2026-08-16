@@ -20,13 +20,40 @@ export class FinancesService {
           as: 'creator',
           attributes: ['id', 'nom', 'prenom'],
         },
+        {
+          model: User,
+          as: 'updatedBy',
+          attributes: ['id', 'nom', 'prenom'],
+        },
       ],
       order: [['date', 'DESC']],
     });
   }
 
+  async findOne(id: string) {
+    const depense = await this.depenseModel.findByPk(id, {
+      include: [
+        {
+          model: User,
+          as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+        {
+          model: User,
+          as: 'updatedBy',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+      ],
+    });
+    if (!depense) {
+      throw new NotFoundException(`Dépense #${id} non trouvée`);
+    }
+    return depense;
+  }
+
   async create(dto: CreateDepenseDto, userId?: string) {
     return this.depenseModel.create({
+      id: dto.id,
       cycle_id: dto.cycle_id,
       categorie: dto.categorie,
       montant: dto.montant,
@@ -36,12 +63,9 @@ export class FinancesService {
     });
   }
 
-  async update(id: string, dto: Partial<CreateDepenseDto>) {
-    const depense = await this.depenseModel.findByPk(id);
-    if (!depense) {
-      throw new NotFoundException(`Dépense #${id} non trouvée`);
-    }
-    await depense.update(dto);
+  async update(id: string, dto: Partial<CreateDepenseDto>, userId?: string) {
+    const depense = await this.findOne(id);
+    await depense.update({ ...dto, updated_by: userId || null });
     return depense;
   }
 

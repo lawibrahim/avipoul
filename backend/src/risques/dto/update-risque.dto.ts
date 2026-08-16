@@ -1,4 +1,4 @@
-import { IsOptional, IsString, IsBoolean } from 'class-validator';
+import { IsOptional, IsString, IsBoolean, IsDateString } from 'class-validator';
 
 export class UpdateRisqueDto {
   @IsOptional()
@@ -20,4 +20,8 @@ export class UpdateRisqueDto {
   @IsOptional()
   @IsBoolean()
   actif?: boolean;
+
+  @IsOptional()
+  @IsDateString()
+  updated_at?: string;
 }

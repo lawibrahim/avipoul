@@ -26,6 +26,11 @@ export class FinancesController {
     return this.financesService.findByCycle(cycleId);
   }
 
+  @Get('depenses/:id')
+  findOne(@Param('id') id: string) {
+    return this.financesService.findOne(id);
+  }
+
   @Roles('admin', 'comptable')
   @Post('depenses')
   create(
@@ -37,8 +42,12 @@ export class FinancesController {
 
   @Roles('admin', 'comptable')
   @Put('depenses/:id')
-  update(@Param('id') id: string, @Body() dto: Partial<CreateDepenseDto>) {
-    return this.financesService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: Partial<CreateDepenseDto>,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.financesService.update(id, dto, req.user.id);
   }
 
   @Roles('admin', 'comptable')

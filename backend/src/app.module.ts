@@ -34,6 +34,10 @@ import { ExportModule } from './export/export.module.js';
 import { ValidationsModule } from './validations/validations.module.js';
 import { NotificationsModule } from './notifications/notifications.module.js';
 import { RechercheModule } from './recherche/recherche.module.js';
+import { SyncModule } from './sync/sync.module.js';
+import { Device } from './sync/device.entity.js';
+import { Conflit } from './conflits/conflit.entity.js';
+import { ConflitsModule } from './conflits/conflits.module.js';
 
 @Module({
   imports: [
@@ -41,7 +45,7 @@ import { RechercheModule } from './recherche/recherche.module.js';
       uri: process.env.DATABASE_URL,
       dialect: 'postgres',
       logging: false,
-      models: [User, Cycle, MouvementStock, ProduitVeterinaire, Mortalite, Vaccination, Parametrage, Depense, Vente, Client, Alerte, Risque, RemiseConfiguration],
+      models: [User, Cycle, MouvementStock, ProduitVeterinaire, Mortalite, Vaccination, Parametrage, Depense, Vente, Client, Alerte, Risque, RemiseConfiguration, Device, Conflit],
       synchronize: false,
     }),
     AuthModule,
@@ -63,6 +67,8 @@ import { RechercheModule } from './recherche/recherche.module.js';
     ValidationsModule,
     NotificationsModule,
     RechercheModule,
+    SyncModule,
+    ConflitsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

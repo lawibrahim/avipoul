@@ -7,6 +7,7 @@ import {
   BelongsTo,
   ForeignKey,
   CreatedAt,
+  UpdatedAt,
 } from 'sequelize-typescript';
 import { Cycle } from '../cycles/cycle.entity.js';
 import { User } from '../auth/user.entity.js';
@@ -59,13 +60,17 @@ export class MouvementStock extends Model {
   @BelongsTo(() => Cycle)
   cycle!: Cycle;
 
-  @BelongsTo(() => User)
+  @BelongsTo(() => User, 'created_by')
   creator!: User;
 
-  @BelongsTo(() => User)
+  @BelongsTo(() => User, 'valide_par')
   valideur!: User;
 
   @CreatedAt
-  @Column({ type: DataType.DATE, allowNull: false })
+  @Column({ type: DataType.DATE, allowNull: false, defaultValue: DataType.NOW })
   declare created_at: Date;
+
+  @UpdatedAt
+  @Column({ type: DataType.DATE, allowNull: false, defaultValue: DataType.NOW })
+  declare updated_at: Date;
 }

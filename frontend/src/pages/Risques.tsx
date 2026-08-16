@@ -14,8 +14,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -41,6 +39,8 @@ import { creatorLabel } from '../utils/creatorLabel';
 import { useAuth } from '../contexts/AuthContext';
 import ConfirmModal from '../components/ConfirmModal';
 import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
+import { ConflitCell, ConflitRowDot } from '../components/ConflitCell';
 
 const CATEGORIES = [
   { value: 'sanitaire', label: 'Sanitaire' },
@@ -59,10 +59,9 @@ const CATEGORY_COLORS: Record<string, string> = {
 export default function Risques() {
   const { user } = useAuth();
   const canManage = user?.role !== 'employe';
+  const toast = useAppToast();
   const [risques, setRisques] = useState<Risque[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [filter, setFilter] = useState('tous');
   const [editingRisque, setEditingRisque] = useState<Risque | null>(null);
   const [deleteTarget, setDeleteTarget] = useState<Risque | null>(null);
@@ -82,7 +81,7 @@ export default function Risques() {
       const data = await risquesService.getAll();
       setRisques(data);
     } catch {
-      setError('Erreur lors du chargement des risques');
+      toast.error('Erreur lors du chargement des risques');
     } finally {
       setLoading(false);
     }
@@ -117,16 +116,15 @@ export default function Risques() {
     try {
       if (editingRisque) {
         await risquesService.update(editingRisque.id, form);
-        setSuccess('Risque modifié avec succès');
+        toast.success('Risque modifié avec succès');
       } else {
         await risquesService.create(form);
-        setSuccess('Risque créé avec succès');
+        toast.success('Risque créé avec succès');
       }
       onClose();
       loadData();
-      setTimeout(() => setSuccess(''), 3000);
     } catch {
-      setError('Erreur lors de la sauvegarde');
+      toast.error('Erreur lors de la sauvegarde');
     }
   };
 
@@ -134,12 +132,11 @@ export default function Risques() {
     if (!deleteTarget) return;
     try {
       await risquesService.remove(deleteTarget.id);
-      setSuccess('Risque supprimé');
+      toast.success('Risque supprimé');
       onDeleteClose();
       loadData();
-      setTimeout(() => setSuccess(''), 3000);
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     }
   };
 
@@ -148,7 +145,7 @@ export default function Risques() {
       await risquesService.update(risque.id, { actif: !risque.actif });
       loadData();
     } catch {
-      setError('Erreur lors de la mise à jour');
+      toast.error('Erreur lors de la mise à jour');
     }
   };
 
@@ -172,20 +169,6 @@ export default function Risques() {
           Nouveau risque
         </Button>
       </HStack>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
 
       <HStack spacing={2} flexWrap="wrap">
         <Button
@@ -235,26 +218,37 @@ export default function Risques() {
               {filteredRisques.map((risque) => (
                 <Tr key={risque.id}>
                   <Td minW={{ base: "100px", md: "auto" }}>
-                    <Badge colorScheme={risque.categorie === 'sanitaire' ? 'red' : risque.categorie === 'financier' ? 'blue' : risque.categorie === 'marche' ? 'purple' : 'orange'} fontSize={responsiveText.xs}>
-                      {CATEGORIES.find((c) => c.value === risque.categorie)?.label || risque.categorie}
-                    </Badge>
-                  </Td>
-                  <Td color="text.2" maxW="300px" minW={{ base: "150px", md: "auto" }}>{risque.description}</Td>
-                  <Td color="text.2" maxW="250px" minW={{ base: "150px", md: "auto" }}>{risque.mesure_preventive || '-'}</Td>
-                  <Td color="text.2" minW={{ base: "120px", md: "auto" }}>{risque.seuil_alerte || '-'}</Td>
-                  <Td minW={{ base: "80px", md: "auto" }}>
-                    {canManage ? (
-                      <Switch
-                        size={{ base: "md", md: "sm" }}
-                        isChecked={risque.actif}
-                        onChange={() => toggleActif(risque)}
-                        colorScheme="green"
-                      />
-                    ) : (
-                      <Badge bg={risque.actif ? 'success.1' : 'text.3'} color="white" fontSize={responsiveText.xs}>
-                        {risque.actif ? 'Actif' : 'Résolu'}
+                    <ConflitRowDot entity="risques" recordId={risque.id} />
+                    <ConflitCell entity="risques" recordId={risque.id} field="categorie">
+                      <Badge colorScheme={risque.categorie === 'sanitaire' ? 'red' : risque.categorie === 'financier' ? 'blue' : risque.categorie === 'marche' ? 'purple' : 'orange'} fontSize={responsiveText.xs}>
+                        {CATEGORIES.find((c) => c.value === risque.categorie)?.label || risque.categorie}
                       </Badge>
-                    )}
+                    </ConflitCell>
+                  </Td>
+                  <Td color="text.2" maxW="300px" minW={{ base: "150px", md: "auto" }}>
+                    <ConflitCell entity="risques" recordId={risque.id} field="description">{risque.description}</ConflitCell>
+                  </Td>
+                  <Td color="text.2" maxW="250px" minW={{ base: "150px", md: "auto" }}>
+                    <ConflitCell entity="risques" recordId={risque.id} field="mesure_preventive">{risque.mesure_preventive || '-'}</ConflitCell>
+                  </Td>
+                  <Td color="text.2" minW={{ base: "120px", md: "auto" }}>
+                    <ConflitCell entity="risques" recordId={risque.id} field="seuil_alerte">{risque.seuil_alerte || '-'}</ConflitCell>
+                  </Td>
+                  <Td minW={{ base: "80px", md: "auto" }}>
+                    <ConflitCell entity="risques" recordId={risque.id} field="actif">
+                      {canManage ? (
+                        <Switch
+                          size={{ base: "md", md: "sm" }}
+                          isChecked={risque.actif}
+                          onChange={() => toggleActif(risque)}
+                          colorScheme="green"
+                        />
+                      ) : (
+                        <Badge bg={risque.actif ? 'success.1' : 'text.3'} color="white" fontSize={responsiveText.xs}>
+                          {risque.actif ? 'Actif' : 'Résolu'}
+                        </Badge>
+                      )}
+                    </ConflitCell>
                   </Td>
                   <Td color="text.3" fontSize="xs" minW={{ base: "120px", md: "auto" }}>{creatorLabel(risque.creator)}</Td>
                   {canManage && (

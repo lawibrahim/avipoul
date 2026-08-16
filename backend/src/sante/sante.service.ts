@@ -57,6 +57,7 @@ export class SanteService {
 
   async create(dto: CreateMortaliteDto, userId?: string) {
     return this.mortaliteModel.create({
+      id: dto.id,
       cycle_id: dto.cycle_id,
       date: dto.date,
       nombre: dto.nombre,

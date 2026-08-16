@@ -33,8 +33,11 @@ export class ParametragesController {
 
   @Roles('admin')
   @Put('current')
-  updateCurrent(@Body() dto: UpdateParametrageDto) {
-    return this.parametragesService.updateCurrent(dto);
+  updateCurrent(
+    @Body() dto: UpdateParametrageDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.parametragesService.updateCurrent(dto, req.user.id);
   }
 
   @Roles('admin')
@@ -45,7 +48,11 @@ export class ParametragesController {
 
   @Roles('admin')
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateParametrageDto) {
-    return this.parametragesService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: UpdateParametrageDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.parametragesService.update(id, dto, req.user.id);
   }
 }

@@ -41,6 +41,7 @@ export class StocksService {
     }
 
     return this.mouvementModel.create({
+      id: dto.id,
       cycle_id: dto.cycle_id,
       type_stock: dto.type_stock,
       sens: dto.sens,

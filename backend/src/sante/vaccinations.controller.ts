@@ -41,8 +41,12 @@ export class VaccinationsController {
   }
 
   @Put('vaccinations/:id')
-  update(@Param('id') id: string, @Body() dto: Partial<CreateVaccinationDto>) {
-    return this.vaccinationsService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: Partial<CreateVaccinationDto>,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.vaccinationsService.update(id, dto, req.user.id);
   }
 
   @Delete('vaccinations/:id')

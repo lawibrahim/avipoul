@@ -5,10 +5,15 @@ import {
   IsOptional,
   IsString,
   IsPositive,
+  IsUUID,
   Min,
 } from 'class-validator';
 
 export class CreateCycleDto {
+  @IsOptional()
+  @IsUUID()
+  id?: string;
+
   @IsNotEmpty()
   @IsDateString()
   date_reception!: string;
@@ -25,4 +30,8 @@ export class CreateCycleDto {
   @IsOptional()
   @IsString()
   created_by?: string;
+
+  @IsOptional()
+  @IsDateString()
+  updated_at?: string;
 }

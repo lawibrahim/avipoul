@@ -6,6 +6,8 @@ import {
   DataType,
   BelongsTo,
   ForeignKey,
+  CreatedAt,
+  UpdatedAt,
 } from 'sequelize-typescript';
 import { Cycle } from '../cycles/cycle.entity.js';
 import { User } from '../auth/user.entity.js';
@@ -39,9 +41,24 @@ export class Depense extends Model {
   @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
   declare created_by: string | null;
 
+  @ForeignKey(() => User)
+  @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
+  declare updated_by: string | null;
+
+  @CreatedAt
+  @Column({ type: DataType.DATE, allowNull: false, defaultValue: DataType.NOW })
+  declare created_at: Date;
+
+  @UpdatedAt
+  @Column({ type: DataType.DATE, allowNull: false, defaultValue: DataType.NOW })
+  declare updated_at: Date;
+
   @BelongsTo(() => Cycle)
   cycle!: Cycle;
 
-  @BelongsTo(() => User)
+  @BelongsTo(() => User, 'created_by')
   creator!: User;
+
+  @BelongsTo(() => User, 'updated_by')
+  updatedBy!: User;
 }

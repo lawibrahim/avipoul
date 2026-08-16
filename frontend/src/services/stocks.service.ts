@@ -1,4 +1,5 @@
 import api from './api';
+import { generateUUID } from '../utils/uuid';
 
 export interface Stock {
   id: string;
@@ -14,6 +15,7 @@ export interface Stock {
 }
 
 export interface CreateStockPayload {
+  id?: string;
   type_stock: 'aliment' | 'vaccin' | 'litiere';
   sens: 'entree' | 'sortie';
   quantite: number;
@@ -27,7 +29,7 @@ export const stocksService = {
     api.get<Stock[]>(`/cycles/${cycleId}/stocks`).then((r) => r.data),
 
   create: (cycleId: string, data: CreateStockPayload) =>
-    api.post<Stock>(`/stocks`, { ...data, cycle_id: cycleId }).then((r) => r.data),
+    api.post<Stock>(`/stocks`, { id: generateUUID(), ...data, cycle_id: cycleId }).then((r) => r.data),
 
   remove: (id: string) =>
     api.delete(`/stocks/${id}`).then((r) => r.data),

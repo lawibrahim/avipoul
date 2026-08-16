@@ -12,8 +12,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -24,11 +22,13 @@ import {
   Badge,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
+import TableLoading from '../components/TableLoading';
 import { FiChevronDown } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { depensesService, Depense } from '../services/depenses.service';
 import { ventesService, Vente } from '../services/ventes.service';
 import { santeService, Mortalite } from '../services/sante.service';
+import { useAppToast } from '../components/AppToast';
 
 const CATEGORIE_LABELS: Record<string, string> = {
   poussins: 'Poussins',
@@ -49,6 +49,7 @@ interface FinancesData {
 }
 
 export default function Bilans() {
+  const toast = useAppToast();
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [selectedCycle, setSelectedCycle] = useState('');
   const [selectedCycleData, setSelectedCycleData] = useState<Cycle | null>(null);
@@ -57,8 +58,7 @@ export default function Bilans() {
   const [ventes, setVentes] = useState<Vente[]>([]);
   const [mortalites, setMortalites] = useState<Mortalite[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [bilanLoading, setBilanLoading] = useState(true);
 
   useEffect(() => {
     cyclesService.getAll()
@@ -70,12 +70,13 @@ export default function Bilans() {
           setSelectedCycleData(first);
         }
       })
-      .catch(() => setError('Erreur lors du chargement des cycles'))
+      .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
   }, []);
 
   const loadData = useCallback(async () => {
     if (!selectedCycle) return;
+    setBilanLoading(true);
     try {
       const [f, d, v, m] = await Promise.all([
         cyclesService.getFinances(selectedCycle),
@@ -88,16 +89,13 @@ export default function Bilans() {
       setVentes(v);
       setMortalites(m);
     } catch {
-      setError('Erreur lors du chargement des données');
+      toast.error('Erreur lors du chargement des données');
+    } finally {
+      setBilanLoading(false);
     }
   }, [selectedCycle]);
 
   useEffect(() => { loadData(); }, [loadData]);
-
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
 
   const depensesByCategorie = depenses.reduce((acc, d) => {
     acc[d.categorie] = (acc[d.categorie] || 0) + Number(d.montant);
@@ -116,19 +114,6 @@ export default function Bilans() {
   return (
     <VStack spacing={6} align="stretch">
       <Heading size="lg" color="text.1">Bilans</Heading>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
 
       <Box>
         <Text mb={1} fontSize="sm" color="text.2">Sélectionner un cycle</Text>
@@ -171,7 +156,9 @@ export default function Bilans() {
         </Menu>
       </Box>
 
-      {selectedCycleData && (
+      {selectedCycleData && (bilanLoading ? (
+        <TableLoading label="Chargement du bilan…" py={16} />
+      ) : (
         <>
           <HStack justify="space-between" flexWrap="wrap" gap={2}>
             <Badge colorScheme={selectedCycleData.statut === 'cloture' ? 'green' : 'orange'} fontSize="sm" px={3} py={1}>
@@ -299,7 +286,7 @@ export default function Bilans() {
             </Box>
           )}
         </>
-      )}
+      ))}
     </VStack>
   );
 }

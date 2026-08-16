@@ -9,8 +9,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -26,12 +24,14 @@ import {
   MenuItem,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
+import TableLoading from '../components/TableLoading';
 import { FiPlus, FiTrash2, FiChevronDown } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { stocksService, Stock, CreateStockPayload } from '../services/stocks.service';
 import ConfirmModal from '../components/ConfirmModal';
 import { responsiveText } from '../theme/designTokens';
 import { creatorLabel } from '../utils/creatorLabel';
+import { useAppToast } from '../components/AppToast';
 
 const TYPE_LABELS: Record<string, string> = {
   aliment: 'Aliment',
@@ -46,13 +46,13 @@ const TYPE_COLORS: Record<string, string> = {
 };
 
 export default function Stocks() {
+  const toast = useAppToast();
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [selectedCycle, setSelectedCycle] = useState('');
   const [selectedCycleData, setSelectedCycleData] = useState<Cycle | null>(null);
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [stocksLoading, setStocksLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
@@ -75,35 +75,32 @@ export default function Stocks() {
           setSelectedCycleData(first);
         }
       })
-      .catch(() => setError('Erreur lors du chargement des cycles'))
+      .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
   }, []);
 
   const loadStocks = useCallback(async () => {
     if (!selectedCycle) return;
+    setStocksLoading(true);
     try {
       const data = await stocksService.getByCycle(selectedCycle);
       setStocks(data);
     } catch {
-      setError('Erreur lors du chargement des stocks');
+      toast.error('Erreur lors du chargement des stocks');
+    } finally {
+      setStocksLoading(false);
     }
   }, [selectedCycle]);
 
   useEffect(() => { loadStocks(); }, [loadStocks]);
 
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCycle) return;
     setSubmitting(true);
-    setError('');
     try {
       await stocksService.create(selectedCycle, form);
-      showSuccess('Mouvement de stock ajouté');
+      toast.success('Mouvement de stock ajouté');
       setForm({
         type_stock: 'aliment',
         sens: 'entree',
@@ -114,7 +111,7 @@ export default function Stocks() {
       });
       await loadStocks();
     } catch {
-      setError('Erreur lors de l\'ajout du mouvement');
+      toast.error('Erreur lors de l\'ajout du mouvement');
     } finally {
       setSubmitting(false);
     }
@@ -125,9 +122,9 @@ export default function Stocks() {
     try {
       await stocksService.remove(deleteTargetId);
       setStocks((prev) => prev.filter((s) => s.id !== deleteTargetId));
-      showSuccess('Mouvement supprimé');
+      toast.success('Mouvement supprimé');
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteTargetId(null);
     }
@@ -149,19 +146,6 @@ export default function Stocks() {
   return (
     <VStack spacing={6} align="stretch">
       <Heading size={{ base: "md", md: "lg" }} color="text.1">Stocks</Heading>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
 
       <Box>
         <Text mb={1} fontSize={responsiveText.md} color="text.2">Sélectionner un cycle</Text>
@@ -376,7 +360,9 @@ export default function Stocks() {
         </Card>
       )}
 
-      {stocks.length === 0 ? (
+      {stocksLoading ? (
+        <TableLoading label="Chargement des mouvements de stock…" />
+      ) : stocks.length === 0 ? (
         <Text color="text.3" textAlign="center" fontSize="sm" py={6}>Aucun mouvement de stock enregistré.</Text>
       ) : (
         <Box overflowX="auto">

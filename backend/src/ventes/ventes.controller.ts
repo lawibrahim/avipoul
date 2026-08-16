@@ -56,8 +56,12 @@ export class VentesController {
 
   @Roles('admin', 'comptable')
   @Put('ventes/:id')
-  update(@Param('id') id: string, @Body() dto: Partial<CreateVenteDto>) {
-    return this.ventesService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @Body() dto: Partial<CreateVenteDto>,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.ventesService.update(id, dto, req.user.id);
   }
 
   @Roles('admin', 'comptable')

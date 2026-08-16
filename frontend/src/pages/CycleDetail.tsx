@@ -28,8 +28,6 @@ import {
   TabPanels,
   Tab,
   TabPanel,
-  Alert,
-  AlertIcon,
   IconButton,
   Tooltip,
   Modal,
@@ -41,6 +39,7 @@ import {
   ModalCloseButton,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
+import TableLoading from '../components/TableLoading';
 import { FiArrowLeft, FiPlus, FiTrash2, FiCheck, FiEdit2, FiDownload, FiEye, FiChevronDown, FiArrowRight } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { stocksService, Stock, CreateStockPayload } from '../services/stocks.service';
@@ -50,6 +49,8 @@ import { useAuth } from '../contexts/AuthContext';
 import { creatorLabel } from '../utils/creatorLabel';
 import ConfirmModal from '../components/ConfirmModal';
 import StepperPhase from '../components/StepperPhase';
+import { useAppToast } from '../components/AppToast';
+import { ConflitCell } from '../components/ConflitCell';
 
 const PHASES = [
   { value: 'preparation', label: 'Préparation', abbr: 'Pré' },
@@ -70,14 +71,13 @@ export default function CycleDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const toast = useAppToast();
 
   const [cycle, setCycle] = useState<Cycle | null>(null);
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [mortalites, setMortalites] = useState<Mortalite[]>([]);
   const [finances, setFinances] = useState<FinancesData | null>(null);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [newPhase, setNewPhase] = useState('');
   const [deleteStockTargetId, setDeleteStockTargetId] = useState<string | null>(null);
   const [deleteMortTargetId, setDeleteMortTargetId] = useState<string | null>(null);
@@ -113,18 +113,45 @@ export default function CycleDetail() {
     if (!id) return;
     try {
       const [c, s, m, f] = await Promise.all([
-        cyclesService.getById(id),
-        stocksService.getByCycle(id),
-        santeService.getByCycle(id),
-        cyclesService.getFinances(id),
+        cyclesService.getById(id).catch(() => null),
+        stocksService.getByCycle(id).catch(() => [] as Stock[]),
+        santeService.getByCycle(id).catch(() => [] as Mortalite[]),
+        cyclesService.getFinances(id).catch(() => null),
       ]);
+
+      if (!c) {
+        toast.error('Erreur lors du chargement du cycle');
+        return;
+      }
+
       setCycle(c);
-      setStocks(s);
-      setMortalites(m);
-      setFinances(f);
       setNewPhase(c.phase_courante);
+      setStocks(s ?? []);
+      setMortalites(m ?? []);
+
+      if (f) {
+        setFinances(f);
+      } else {
+        const cout =
+          (Number(c.cout_achat_poussins) || 0) * (Number(c.effectif_initial) || 0) +
+          (s ?? []).reduce((sum, st) => sum + Number(st.cout || 0), 0);
+        const vivant = Math.max(
+          (Number(c.effectif_initial) || 0) - (m ?? []).reduce((sum, mm) => sum + Number(mm.nombre || 0), 0),
+          0,
+        );
+        setFinances({
+          cycle_id: c.id,
+          numero_cycle: Number(c.numero_cycle) || 0,
+          cout_total: cout,
+          total_ventes: 0,
+          marge: -cout,
+          cout_revient_par_poulet: vivant > 0 ? cout / vivant : 0,
+          seuil_rentabilite: 0,
+          effectif_vivant: vivant,
+        });
+      }
     } catch {
-      setError('Erreur lors du chargement des donnees');
+      toast.error('Erreur lors du chargement des donnees');
     } finally {
       setLoading(false);
     }
@@ -132,21 +159,15 @@ export default function CycleDetail() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
   const handleChangePhase = async () => {
     if (!id || !newPhase) return;
-    setError('');
     try {
       const updated = await cyclesService.changePhase(id, newPhase);
       setCycle(updated);
       setNewPhase(updated.phase_courante);
-      showSuccess('Phase mise à jour');
+      toast.success('Phase mise à jour');
     } catch {
-      setError('Erreur lors du changement de phase');
+      toast.error('Erreur lors du changement de phase');
     }
   };
 
@@ -156,14 +177,13 @@ export default function CycleDetail() {
 
   const handleNextPhase = async () => {
     if (!id || !nextPhase) return;
-    setError('');
     try {
       const updated = await cyclesService.changePhase(id, nextPhase.value);
       setCycle(updated);
       setNewPhase(updated.phase_courante);
-      showSuccess(`Phase passée à « ${nextPhase.label} »`);
+      toast.success(`Phase passée à « ${nextPhase.label} »`);
     } catch {
-      setError('Erreur lors du changement de phase');
+      toast.error('Erreur lors du changement de phase');
     }
   };
 
@@ -185,14 +205,13 @@ export default function CycleDetail() {
   const handleEditSubmit = async () => {
     if (!id) return;
     setEditLoading(true);
-    setError('');
     try {
       const updated = await cyclesService.update(id, editForm);
       setCycle(updated);
       setShowEditModal(false);
-      showSuccess('Cycle modifié avec succès');
+      toast.success('Cycle modifié avec succès');
     } catch {
-      setError('Erreur lors de la modification du cycle');
+      toast.error('Erreur lors de la modification du cycle');
     } finally {
       setEditLoading(false);
     }
@@ -203,7 +222,6 @@ export default function CycleDetail() {
   const handleExportPdf = async () => {
     if (!id) return;
     setPdfLoading(true);
-    setError('');
     try {
       await startDownload({
         fileName: `rapport-cycle-${cycle?.numero_cycle || id}.pdf`,
@@ -213,7 +231,7 @@ export default function CycleDetail() {
           ),
       });
     } catch {
-      setError('Erreur lors de la génération du PDF. Vérifiez que le service PDF est actif.');
+      toast.error('Erreur lors de la génération du PDF. Vérifiez que le service PDF est actif.');
     } finally {
       setPdfLoading(false);
     }
@@ -223,7 +241,6 @@ export default function CycleDetail() {
     e.preventDefault();
     if (!id) return;
     setStockLoading(true);
-    setError('');
     try {
       await stocksService.create(id, stockForm);
       const s = await stocksService.getByCycle(id);
@@ -236,9 +253,9 @@ export default function CycleDetail() {
         date: new Date().toISOString().slice(0, 10),
         fournisseur: '',
       });
-      showSuccess('Mouvement de stock ajouté');
+      toast.success('Mouvement de stock ajouté');
     } catch {
-      setError('Erreur lors de l\'ajout du stock');
+      toast.error('Erreur lors de l\'ajout du stock');
     } finally {
       setStockLoading(false);
     }
@@ -254,7 +271,7 @@ export default function CycleDetail() {
       await stocksService.remove(deleteStockTargetId);
       setStocks((prev) => prev.filter((s) => s.id !== deleteStockTargetId));
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteStockTargetId(null);
     }
@@ -264,7 +281,6 @@ export default function CycleDetail() {
     e.preventDefault();
     if (!id) return;
     setMortLoading(true);
-    setError('');
     try {
       await santeService.create(id, mortForm);
       const m = await santeService.getByCycle(id);
@@ -274,14 +290,14 @@ export default function CycleDetail() {
         nombre: 0,
         cause: '',
       });
-      showSuccess('Mortalité enregistrée');
+      toast.success('Mortalité enregistrée');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       const msg = axiosErr.response?.data?.message || '';
       if (msg.includes('unique') || msg.includes('dupliquée')) {
-        setError('Une mortalité existe déjà pour cette date. Modifiez la date ou la journée précédente.');
+        toast.error('Une mortalité existe déjà pour cette date. Modifiez la date ou la journée précédente.');
       } else {
-        setError('Erreur lors de l\'enregistrement');
+        toast.error('Erreur lors de l\'enregistrement');
       }
     } finally {
       setMortLoading(false);
@@ -298,7 +314,7 @@ export default function CycleDetail() {
       await santeService.remove(deleteMortTargetId);
       setMortalites((prev) => prev.filter((m) => m.id !== deleteMortTargetId));
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteMortTargetId(null);
     }
@@ -316,28 +332,14 @@ export default function CycleDetail() {
 
   if (!cycle) {
     return (
-      <Alert bg="danger.1" color="white" borderRadius="md">
-        <AlertIcon />
-        Cycle non trouvé.
-      </Alert>
+      <Box textAlign="center" py={12}>
+        <Text color="text.2">Cycle non trouvé.</Text>
+      </Box>
     );
   }
 
   return (
     <VStack spacing={6} align="stretch">
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
-
       <HStack justify="space-between" flexWrap="wrap" gap={4}>
         <HStack>
           <Button
@@ -496,15 +498,21 @@ export default function CycleDetail() {
       {/* Infos du cycle */}
       <SimpleGrid columns={{ base: 2, md: 4 }} spacing={4}>
         {[
-          { label: 'Date réception', value: new Date(cycle.date_reception).toLocaleDateString('fr-FR') },
-          { label: 'Effectif initial', value: cycle.effectif_initial.toString() },
-          { label: 'Phase', value: PHASES.find((p) => p.value === cycle.phase_courante)?.label || cycle.phase_courante },
-          { label: 'Coût total', value: `${Math.round(finances?.cout_total ?? ((Number(cycle.effectif_initial) * Number(cycle.cout_achat_poussins)) + totalStockCout)).toLocaleString('fr-FR')} KMF` },
-        ].map(({ label, value }) => (
+          { label: 'Date réception', value: new Date(cycle.date_reception).toLocaleDateString('fr-FR'), field: 'date_reception' as const },
+          { label: 'Effectif initial', value: cycle.effectif_initial.toString(), field: 'effectif_initial' as const },
+          { label: 'Phase', value: PHASES.find((p) => p.value === cycle.phase_courante)?.label || cycle.phase_courante, field: null },
+          { label: 'Coût total', value: `${Math.round(finances?.cout_total ?? ((Number(cycle.effectif_initial) * Number(cycle.cout_achat_poussins)) + totalStockCout)).toLocaleString('fr-FR')} KMF`, field: 'cout_achat_poussins' as const },
+        ].map(({ label, value, field }) => (
           <Card key={label} bg="surface.1" borderColor="border.1" borderWidth="1px">
             <CardBody py={3} px={4}>
               <Text fontSize="xs" color="text.3">{label}</Text>
-              <Text fontSize="md" fontWeight="bold" color="text.1">{value}</Text>
+              {field ? (
+                <Text fontSize="md" fontWeight="bold" color="text.1">
+                  <ConflitCell entity="cycles" recordId={cycle.id} field={field}>{value}</ConflitCell>
+                </Text>
+              ) : (
+                <Text fontSize="md" fontWeight="bold" color="text.1">{value}</Text>
+              )}
             </CardBody>
           </Card>
         ))}
@@ -915,7 +923,7 @@ export default function CycleDetail() {
                 </SimpleGrid>
               </VStack>
             ) : (
-              <PageLoading size="sm" label="Chargement des données financières..." py={6} />
+              <TableLoading label="Chargement des données financières…" py={6} />
             )}
           </TabPanel>
         </TabPanels>

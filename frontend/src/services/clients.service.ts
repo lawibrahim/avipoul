@@ -1,4 +1,5 @@
 import api from './api';
+import { generateUUID } from '../utils/uuid';
 
 export interface Client {
   id: string;
@@ -10,6 +11,7 @@ export interface Client {
 }
 
 export interface CreateClientPayload {
+  id?: string;
   nom: string;
   type_client: 'menage' | 'restaurant' | 'hotel' | 'boucherie' | 'revendeur';
   contact?: string;
@@ -43,7 +45,7 @@ export const clientsService = {
     api.get<Client>(`/clients/${id}`).then((r) => r.data),
 
   create: (data: CreateClientPayload) =>
-    api.post<Client>('/clients', data).then((r) => r.data),
+    api.post<Client>('/clients', { id: generateUUID(), ...data }).then((r) => r.data),
 
   update: (id: string, data: Partial<CreateClientPayload>) =>
     api.put<Client>(`/clients/${id}`, data).then((r) => r.data),

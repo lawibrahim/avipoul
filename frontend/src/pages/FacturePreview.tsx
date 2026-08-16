@@ -6,13 +6,12 @@ import {
   Button,
   HStack,
   Heading,
-  Alert,
-  AlertIcon,
   Text,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
 import { FiArrowLeft, FiDownload, FiChevronLeft, FiChevronRight } from 'react-icons/fi';
 import { ventesService, Vente } from '../services/ventes.service';
+import { useAppToast } from '../components/AppToast';
 
 export default function FacturePreview() {
   const { id } = useParams<{ id: string }>();
@@ -25,13 +24,13 @@ export default function FacturePreview() {
   const [vente, setVente] = useState<Vente | null>(null);
   const [allVentes, setAllVentes] = useState<Vente[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [pdfLoading, setPdfLoading] = useState(false);
+
+  const toast = useAppToast();
 
   const loadHtml = useCallback(async () => {
     if (!id) return;
     setLoading(true);
-    setError('');
     try {
       const [htmlRes, v] = await Promise.all([
         ventesService.exportFactureHtml(id),
@@ -40,7 +39,7 @@ export default function FacturePreview() {
       setHtmlContent(htmlRes.data as string);
       setVente(v);
     } catch {
-      setError('Erreur lors du chargement de la facture');
+      toast.error('Erreur lors du chargement de la facture');
     } finally {
       setLoading(false);
     }
@@ -78,7 +77,6 @@ export default function FacturePreview() {
   const handleDownloadPdf = async () => {
     if (!id) return;
     setPdfLoading(true);
-    setError('');
     try {
       await startDownload({
         fileName: `facture-${id}.pdf`,
@@ -88,7 +86,7 @@ export default function FacturePreview() {
           ),
       });
     } catch {
-      setError('Erreur lors du téléchargement du PDF. Vérifiez que le service PDF est actif.');
+      toast.error('Erreur lors du téléchargement du PDF. Vérifiez que le service PDF est actif.');
     } finally {
       setPdfLoading(false);
     }
@@ -111,13 +109,6 @@ export default function FacturePreview() {
 
   return (
     <Box h="100%" display="flex" flexDirection="column">
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm" mb={3}>
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-
       <HStack justify="space-between" mb={4} flexWrap="wrap" gap={3}>
         <HStack spacing={3}>
           <Button

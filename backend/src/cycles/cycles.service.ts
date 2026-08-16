@@ -12,8 +12,11 @@ import { Depense } from '../finances/depense.entity.js';
 import { Vente } from '../ventes/vente.entity.js';
 import { Parametrage } from '../parametrages/parametrage.entity.js';
 import { Risque } from '../risques/risque.entity.js';
+import { User } from '../auth/user.entity.js';
 import { CreateCycleDto } from './dto/create-cycle.dto.js';
 import { UpdateCycleDto } from './dto/update-cycle.dto.js';
+import { SyncService } from '../sync/sync.service.js';
+import { Inject } from '@nestjs/common';
 
 const VALID_PHASES = [
   'preparation',
@@ -41,6 +44,8 @@ export class CyclesService {
     private readonly parametrageModel: typeof Parametrage,
     @InjectModel(Risque)
     private readonly risqueModel: typeof Risque,
+    @Inject(SyncService)
+    private readonly syncService: SyncService,
   ) {}
 
   async findAll(statut?: string) {
@@ -59,6 +64,11 @@ export class CyclesService {
       include: [
         { model: this.mortaliteModel, order: [['date', 'DESC']] },
         { model: this.mouvementStockModel, order: [['date', 'DESC']] },
+        {
+          model: User,
+          as: 'updatedBy',
+          attributes: ['id', 'nom', 'prenom'],
+        },
       ],
     });
     if (!cycle) {
@@ -84,6 +94,7 @@ export class CyclesService {
     const nextNumero = lastCycle ? lastCycle.numero_cycle + 1 : 1;
 
     return this.cycleModel.create({
+      id: dto.id,
       numero_cycle: nextNumero,
       date_reception: dto.date_reception,
       effectif_initial: dto.effectif_initial,
@@ -93,18 +104,18 @@ export class CyclesService {
     });
   }
 
-  async update(id: string, dto: UpdateCycleDto) {
+  async update(id: string, dto: UpdateCycleDto, userId?: string) {
     const cycle = await this.findOne(id);
     if (cycle.statut === 'cloture') {
       throw new BadRequestException(
         'Impossible de modifier un cycle clôturé',
       );
     }
-    await cycle.update(dto);
+    await cycle.update({ ...dto, updated_by: userId || null });
     return cycle;
   }
 
-  async updatePhase(id: string, phase: string) {
+  async updatePhase(id: string, phase: string, userId?: string) {
     if (!VALID_PHASES.includes(phase)) {
       throw new BadRequestException(
         `Phase invalide. Valeurs autorisées : ${VALID_PHASES.join(', ')}`,
@@ -116,7 +127,11 @@ export class CyclesService {
         'Impossible de changer la phase d\'un cycle clôturé',
       );
     }
-    await cycle.update({ phase_courante: phase, phase_changed_at: new Date() });
+    await cycle.update({
+      phase_courante: phase,
+      phase_changed_at: new Date(),
+      updated_by: userId || null,
+    });
     return cycle;
   }
 
@@ -264,12 +279,25 @@ export class CyclesService {
       });
     }
 
+    const appareilsEnRetard = await this.syncService.appareilsEnRetard(
+      id,
+      cycle.created_by,
+    );
+    if (appareilsEnRetard.length > 0) {
+      enAttente.push({
+        code: 'appareils_non_synchronises',
+        label: 'appareil(s) non synchronisé(s)',
+        count: appareilsEnRetard.length,
+      });
+    }
+
     return {
       cycle_id: cycle.id,
       numero_cycle: cycle.numero_cycle,
       statut: cycle.statut,
       cloturable: enAttente.length === 0,
       en_attente: enAttente,
+      appareils_en_retard: appareilsEnRetard,
       recommandations,
       effectif: {
         initial: cycle.effectif_initial,
@@ -301,6 +329,20 @@ export class CyclesService {
     const cycle = await this.findOne(id);
     if (cycle.statut === 'cloture') {
       throw new BadRequestException('Ce cycle est déjà clôturé');
+    }
+
+    const appareilsEnRetard = await this.syncService.appareilsEnRetard(
+      id,
+      cycle.created_by,
+    );
+    if (appareilsEnRetard.length > 0) {
+      const detail = appareilsEnRetard
+        .map((a) => `${a.nom} ${a.prenom ?? ''}`.trim() || 'utilisateur')
+        .join(', ');
+      throw new BadRequestException(
+        `Clôture impossible : ${appareilsEnRetard.length} appareil(s) non synchronisé(s) (${detail}). ` +
+          `Tous les appareils de l'équipe doivent avoir synchronisé récemment avant de clôturer.`,
+      );
     }
 
     const verification = await this.verifierCloture(id);

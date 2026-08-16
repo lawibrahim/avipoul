@@ -20,8 +20,6 @@ import {
   Td,
   Text,
   VStack,
-  Alert,
-  AlertIcon,
   HStack,
   Badge,
   IconButton,
@@ -39,6 +37,7 @@ import { stocksService, Stock } from '../services/stocks.service';
 import { vaccinationsService, Vaccination } from '../services/vaccinations.service';
 import { useAuth } from '../contexts/AuthContext';
 import Pagination from '../components/Pagination';
+import { useAppToast } from '../components/AppToast';
 
 const TREND_THRESHOLD = 0.05;
 const ITEMS_PER_PAGE = 10;
@@ -90,7 +89,6 @@ export default function Dashboard() {
   const canManage = user?.role !== 'employe';
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
   const [period, setPeriod] = useState(6);
   const [currentPage, setCurrentPage] = useState(1);
 
@@ -103,6 +101,8 @@ export default function Dashboard() {
   const [stocks, setStocks] = useState<Stock[]>([]);
   const [vaccinations, setVaccinations] = useState<Vaccination[]>([]);
   const [exporting, setExporting] = useState(false);
+
+  const toast = useAppToast();
 
   const loadData = useCallback(async () => {
     try {
@@ -148,7 +148,7 @@ export default function Dashboard() {
         setVaccinations(vac);
       }
     } catch {
-      setError('Erreur lors du chargement des données');
+      toast.error('Erreur lors du chargement des données');
     } finally {
       setLoading(false);
     }
@@ -242,7 +242,7 @@ export default function Dashboard() {
           ),
       });
     } catch {
-      setError('Erreur lors de l\'export CSV');
+      toast.error('Erreur lors de l\'export CSV');
     } finally {
       setExporting(false);
     }
@@ -297,13 +297,6 @@ export default function Dashboard() {
             </SimpleGrid>
           </CardBody>
         </Card>
-      )}
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
       )}
 
       {alertes.length > 0 && (

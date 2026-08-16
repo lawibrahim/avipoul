@@ -13,8 +13,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -27,11 +25,15 @@ import {
   Textarea,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
+import TableLoading from '../components/TableLoading';
 import { FiPlus, FiTrash2, FiEdit2, FiChevronDown } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { depensesService, Depense, CreateDepensePayload } from '../services/depenses.service';
 import ConfirmModal from '../components/ConfirmModal';
 import { creatorLabel } from '../utils/creatorLabel';
+import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
+import { ConflitCell, ConflitRowDot } from '../components/ConflitCell';
 
 const CATEGORIE_LABELS: Record<string, string> = {
   poussins: 'Poussins',
@@ -42,13 +44,13 @@ const CATEGORIE_LABELS: Record<string, string> = {
 };
 
 export default function Depenses() {
+  const toast = useAppToast();
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [selectedCycle, setSelectedCycle] = useState('');
   const [selectedCycleData, setSelectedCycleData] = useState<Cycle | null>(null);
   const [depenses, setDepenses] = useState<Depense[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
+  const [depensesLoading, setDepensesLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
 
@@ -73,40 +75,37 @@ export default function Depenses() {
           setForm((prev) => ({ ...prev, cycle_id: first.id }));
         }
       })
-      .catch(() => setError('Erreur lors du chargement des cycles'))
+      .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
   }, []);
 
   const loadDepenses = useCallback(async () => {
     if (!selectedCycle) return;
+    setDepensesLoading(true);
     try {
       const data = await depensesService.getByCycle(selectedCycle);
       setDepenses(data);
     } catch {
-      setError('Erreur lors du chargement des dépenses');
+      toast.error('Erreur lors du chargement des dépenses');
+    } finally {
+      setDepensesLoading(false);
     }
   }, [selectedCycle]);
 
   useEffect(() => { loadDepenses(); }, [loadDepenses]);
 
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
-
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!selectedCycle) return;
     setSubmitting(true);
-    setError('');
     try {
       const payload = { ...form, cycle_id: selectedCycle };
       if (editingId) {
         await depensesService.update(editingId, payload);
-        showSuccess('Dépense modifiée');
+        toast.success('Dépense modifiée');
       } else {
         await depensesService.create(payload);
-        showSuccess('Dépense ajoutée');
+        toast.success('Dépense ajoutée');
       }
       setEditingId(null);
       setForm({
@@ -118,7 +117,7 @@ export default function Depenses() {
       });
       await loadDepenses();
     } catch {
-      setError(editingId ? 'Erreur lors de la modification' : 'Erreur lors de l\'ajout');
+      toast.error(editingId ? 'Erreur lors de la modification' : 'Erreur lors de l\'ajout');
     } finally {
       setSubmitting(false);
     }
@@ -155,9 +154,9 @@ export default function Depenses() {
     try {
       await depensesService.remove(deleteTargetId);
       setDepenses((prev) => prev.filter((d) => d.id !== deleteTargetId));
-      showSuccess('Dépense supprimée');
+      toast.success('Dépense supprimée');
     } catch {
-      setError('Erreur lors de la suppression');
+      toast.error('Erreur lors de la suppression');
     } finally {
       setDeleteTargetId(null);
     }
@@ -173,22 +172,9 @@ export default function Depenses() {
     <VStack spacing={6} align="stretch">
       <Heading size="lg" color="text.1">Dépenses</Heading>
 
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
-
       {/* Sélecteur de cycle */}
       <Box>
-        <Text mb={1} fontSize="sm" color="text.2">Sélectionner un cycle</Text>
+        <Text mb={1} fontSize={responsiveText.md} color="text.2">Sélectionner un cycle</Text>
         <Menu>
           <MenuButton
             as={Button}
@@ -209,7 +195,7 @@ export default function Depenses() {
               ? `Cycle #${selectedCycleData.numero_cycle} — ${new Date(selectedCycleData.date_reception).toLocaleDateString('fr-FR')}`
               : 'Sélectionner un cycle'}
           </MenuButton>
-          <MenuList bg="surface.1" borderColor="border.1">
+          <MenuList bg="surface.1" borderColor="border.1" maxH="300px" overflowY="auto">
             {cycles.map((c) => (
               <MenuItem
                 key={c.id}
@@ -334,7 +320,9 @@ export default function Depenses() {
       ) : null}
 
       {/* Liste des dépenses */}
-      {depenses.length === 0 ? (
+      {depensesLoading ? (
+        <TableLoading label="Chargement des dépenses…" />
+      ) : depenses.length === 0 ? (
         <Text color="text.3" fontSize="sm" textAlign="center" py={6}>Aucune dépense enregistrée.</Text>
       ) : (
         <Box overflowX="auto">
@@ -352,10 +340,19 @@ export default function Depenses() {
             <Tbody>
               {depenses.map((d) => (
                 <Tr key={d.id}>
-                  <Td color="text.2">{new Date(d.date).toLocaleDateString('fr-FR')}</Td>
-                  <Td color="text.2">{CATEGORIE_LABELS[d.categorie] || d.categorie}</Td>
-                  <Td color="text.2">{Number(d.montant).toLocaleString('fr-FR')} KMF</Td>
-                  <Td color="text.2" maxW="200px" isTruncated>{d.description || '—'}</Td>
+                  <Td color="text.2">
+                    <ConflitRowDot entity="depenses" recordId={d.id} />
+                    <ConflitCell entity="depenses" recordId={d.id} field="date">{new Date(d.date).toLocaleDateString('fr-FR')}</ConflitCell>
+                  </Td>
+                  <Td color="text.2">
+                    <ConflitCell entity="depenses" recordId={d.id} field="categorie">{CATEGORIE_LABELS[d.categorie] || d.categorie}</ConflitCell>
+                  </Td>
+                  <Td color="text.2">
+                    <ConflitCell entity="depenses" recordId={d.id} field="montant">{Number(d.montant).toLocaleString('fr-FR')} KMF</ConflitCell>
+                  </Td>
+                  <Td color="text.2" maxW="200px" isTruncated>
+                    <ConflitCell entity="depenses" recordId={d.id} field="description">{d.description || '—'}</ConflitCell>
+                  </Td>
                   <Td color="text.3" fontSize="xs">{creatorLabel(d.creator)}</Td>
                   <Td>
                     {selectedCycleData?.statut === 'en_cours' && (

@@ -15,8 +15,6 @@ import {
   Text,
   VStack,
   HStack,
-  Alert,
-  AlertIcon,
   SimpleGrid,
   Table,
   Thead,
@@ -40,9 +38,11 @@ import PageLoading from '../components/PageLoading';
 import { FiPlus, FiTrash2, FiEdit2, FiSearch, FiUser, FiDownload, FiChevronDown } from 'react-icons/fi';
 import { clientsService, Client, CreateClientPayload } from '../services/clients.service';
 import { exportService } from '../services/export.service';
+import { ConflitCell, ConflitRowDot } from '../components/ConflitCell';
 import ConfirmModal from '../components/ConfirmModal';
 import Pagination from '../components/Pagination';
 import { responsiveText } from '../theme/designTokens';
+import { useAppToast } from '../components/AppToast';
 
 const TYPE_LABELS: Record<string, string> = {
   menage: 'Ménage',
@@ -64,10 +64,9 @@ const ITEMS_PER_PAGE = 10;
 
 export default function Clients() {
   const navigate = useNavigate();
+  const toast = useAppToast();
   const [clients, setClients] = useState<Client[]>([]);
   const [loading, setLoading] = useState(true);
-  const [error, setError] = useState('');
-  const [success, setSuccess] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [showErrorModal, setShowErrorModal] = useState(false);
   const [errorMessage, setErrorMessage] = useState('');
@@ -92,33 +91,27 @@ export default function Clients() {
   useEffect(() => {
     clientsService.getAll()
       .then(setClients)
-      .catch(() => setError('Erreur lors du chargement des clients'))
+      .catch(() => toast.error('Erreur lors du chargement des clients'))
       .finally(() => setLoading(false));
   }, []);
-
-  const showSuccess = (msg: string) => {
-    setSuccess(msg);
-    setTimeout(() => setSuccess(''), 3000);
-  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSubmitting(true);
-    setError('');
     try {
       if (editingId) {
         await clientsService.update(editingId, form);
-        showSuccess('Client modifié');
+        toast.success('Client modifié');
       } else {
         await clientsService.create(form);
-        showSuccess('Client ajouté');
+        toast.success('Client ajouté');
       }
       setEditingId(null);
       setForm({ nom: '', type_client: 'menage', contact: '', email: '', adresse: '' });
       const updated = await clientsService.getAll();
       setClients(updated);
     } catch {
-      setError(editingId ? 'Erreur lors de la modification' : "Erreur lors de l'ajout");
+      toast.error(editingId ? 'Erreur lors de la modification' : "Erreur lors de l'ajout");
     } finally {
       setSubmitting(false);
     }
@@ -151,7 +144,7 @@ export default function Clients() {
           ),
       });
     } catch {
-      setError('Erreur lors de l\'export CSV');
+      toast.error('Erreur lors de l\'export CSV');
     } finally {
       setExporting(false);
     }
@@ -162,7 +155,7 @@ export default function Clients() {
     try {
       await clientsService.remove(deleteTargetId);
       setClients((prev) => prev.filter((c) => c.id !== deleteTargetId));
-      showSuccess('Client supprimé');
+      toast.success('Client supprimé');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       const msg = axiosErr.response?.data?.message || 'Erreur lors de la suppression';
@@ -226,19 +219,6 @@ export default function Clients() {
           Exporter CSV
         </Button>
       </HStack>
-
-      {error && (
-        <Alert bg="danger.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {error}
-        </Alert>
-      )}
-      {success && (
-        <Alert bg="success.1" color="white" borderRadius="md" size="sm">
-          <AlertIcon />
-          {success}
-        </Alert>
-      )}
 
       <Card bg="surface.1" borderColor="border.1" borderWidth="1px">
         <CardBody>
@@ -468,24 +448,35 @@ export default function Clients() {
                   _hover={{ bg: 'surface.2' }}
                   onClick={() => navigate(`/clients/${c.id}`)}
                 >
-                  <Td color="text.2" fontWeight="medium" minW={{ base: "140px", md: "auto" }}>{c.nom}</Td>
-                  <Td minW={{ base: "100px", md: "auto" }}>
-                    <Box
-                      as="span"
-                      px={2}
-                      py={0.5}
-                      borderRadius="full"
-                      fontSize="xs"
-                      fontWeight="medium"
-                      bg={TYPE_COLORS[c.type_client] || 'surface.3'}
-                      color={['surface.3'].includes(TYPE_COLORS[c.type_client] || '') ? 'text.2' : 'white'}
-                    >
-                      {TYPE_LABELS[c.type_client] || c.type_client}
-                    </Box>
+                  <Td color="text.2" fontWeight="medium" minW={{ base: "140px", md: "auto" }}>
+                    <ConflitRowDot entity="clients" recordId={c.id} />
+                    <ConflitCell entity="clients" recordId={c.id} field="nom">{c.nom}</ConflitCell>
                   </Td>
-                  <Td color="text.2" minW={{ base: "135px", md: "auto" }}>{c.contact || '—'}</Td>
-                  <Td color="text.2" minW={{ base: "120px", md: "auto" }}>{c.email || '—'}</Td>
-                  <Td color="text.2" minW={{ base: "140px", md: "auto" }}>{c.adresse || '—'}</Td>
+                  <Td minW={{ base: "100px", md: "auto" }}>
+                    <ConflitCell entity="clients" recordId={c.id} field="type_client">
+                      <Box
+                        as="span"
+                        px={2}
+                        py={0.5}
+                        borderRadius="full"
+                        fontSize="xs"
+                        fontWeight="medium"
+                        bg={TYPE_COLORS[c.type_client] || 'surface.3'}
+                        color={['surface.3'].includes(TYPE_COLORS[c.type_client] || '') ? 'text.2' : 'white'}
+                      >
+                        {TYPE_LABELS[c.type_client] || c.type_client}
+                      </Box>
+                    </ConflitCell>
+                  </Td>
+                  <Td color="text.2" minW={{ base: "135px", md: "auto" }}>
+                    <ConflitCell entity="clients" recordId={c.id} field="contact">{c.contact || '—'}</ConflitCell>
+                  </Td>
+                  <Td color="text.2" minW={{ base: "120px", md: "auto" }}>
+                    <ConflitCell entity="clients" recordId={c.id} field="email">{c.email || '—'}</ConflitCell>
+                  </Td>
+                  <Td color="text.2" minW={{ base: "140px", md: "auto" }}>
+                    <ConflitCell entity="clients" recordId={c.id} field="adresse">{c.adresse || '—'}</ConflitCell>
+                  </Td>
                   <Td onClick={(e) => e.stopPropagation()}>
                     <HStack spacing={1}>
                       <Tooltip label="Voir">
