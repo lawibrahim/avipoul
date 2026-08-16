@@ -206,7 +206,9 @@ async function logConflitDiff(input: {
       field === 'updated_at' ||
       field === 'created_at' ||
       field === 'updated_by' ||
+      field === 'updatedBy' ||
       field === 'created_by' ||
+      field === 'createdBy' ||
       field === 'valide_par' ||
       field.startsWith('local_')
     ) {
