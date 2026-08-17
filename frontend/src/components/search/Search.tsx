@@ -32,6 +32,7 @@ import {
 import type { IconType } from 'react-icons';
 import { useAuth } from '../../contexts/AuthContext';
 import PoultryBackground from '../PoultryBackground';
+import ScrollBar from '../../utils/Scrollbar';
 import {
   rechercheService,
   RechercheClient,
@@ -154,6 +155,7 @@ export function Search({ isOpen, onClose }: SearchProps) {
   const [loading, setLoading] = useState(false);
   const [touched, setTouched] = useState(false);
   const inputRef = useRef<HTMLInputElement>(null);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const debounceRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   const runSearch = useCallback(async (q: string) => {
@@ -262,7 +264,7 @@ export function Search({ isOpen, onClose }: SearchProps) {
         overflow="hidden"
         bg="surface.1"
       >
-        <ModalBody p={0} bg="surface.1" display="flex" flexDirection="column" flex="1" overflow="hidden">
+        <ModalBody p={0} bg="surface.1" display="flex" flexDirection="column" flex="1" overflow="hidden" position="relative">
           <Box borderBottom="1px solid" borderColor="border.1" px={4} py={3}>
             <InputGroup size="md">
               <InputLeftElement pointerEvents="none">
@@ -285,14 +287,21 @@ export function Search({ isOpen, onClose }: SearchProps) {
             </InputGroup>
           </Box>
 
+          <Box flex="1" minH={0} position="relative">
           <Box
             flex="1"
             overflowY="auto"
             p={2}
-            position="relative"
             display={touched && !loading && hasAnyResult ? 'block' : 'flex'}
             alignItems="center"
             justifyContent="center"
+            ref={resultsRef}
+            h="100%"
+            sx={{
+              scrollbarWidth: 'none',
+              msOverflowStyle: 'none',
+              '::-webkit-scrollbar': { display: 'none' },
+            }}
           >
             <PoultryBackground />
             {touched && !loading && hasAnyResult ? (
@@ -401,6 +410,16 @@ export function Search({ isOpen, onClose }: SearchProps) {
                 )}
               </VStack>
             )}
+          </Box>
+          <ScrollBar
+            scrollRef={resultsRef}
+            orientation="y"
+            top={0}
+            bottom={0}
+            right={0}
+            thumbCrossSize={4}
+            thumbColor="accent.60"
+          />
           </Box>
         </ModalBody>
       </ModalContent>
