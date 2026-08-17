@@ -126,15 +126,15 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
   }, [pendingCount, isOnline]);
 
   useEffect(() => {
-    if (!token || !isOnline) return undefined;
+    if (!token) return undefined;
     const id = window.setInterval(() => {
       sync();
     }, 120000);
     return () => window.clearInterval(id);
-  }, [token, isOnline, sync]);
+  }, [token, sync]);
 
   useEffect(() => {
-    if (token && typeof navigator !== 'undefined' && navigator.onLine) {
+    if (token) {
       sync();
     }
   }, [token, sync]);
