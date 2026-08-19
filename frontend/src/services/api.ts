@@ -1,18 +1,38 @@
 import axios from 'axios';
 import { cacheResponse, getFromCache, isCacheableUrl, writeMutationToCache } from '../db/cache';
-import { setOnline } from '../db/connectivity';
+import { isOnline, setOnline } from '../db/connectivity';
 import { enqueueMutation } from '../db/syncQueue';
 
 const api = axios.create({
   baseURL: import.meta.env.VITE_API_URL || 'http://localhost:4000',
   headers: { 'Content-Type': 'application/json' },
+  timeout: 8000,
 });
 
-api.interceptors.request.use((config) => {
+api.interceptors.request.use(async (config) => {
   const token = localStorage.getItem('token');
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+
+  if (!isOnline()) {
+    const method = (config.method || 'get').toUpperCase();
+    const url = config.url || '';
+    if (method === 'GET' && isCacheableUrl(url)) {
+      const data = await getFromCache(url);
+      if (data !== null && data !== undefined) {
+        throw {
+          __offlineCache: true,
+          data,
+          status: 200,
+          statusText: 'OK',
+          headers: {},
+          config,
+        };
+      }
+    }
+  }
+
   return config;
 });
 
@@ -74,6 +94,10 @@ api.interceptors.response.use(
     return res;
   },
   async (err) => {
+    if (err?.__offlineCache) {
+      return { data: err.data, status: 200, statusText: 'OK', headers: {}, config: err.config };
+    }
+
     const method = err.config?.method?.toUpperCase();
     const url: string = err.config?.url || '';
     const isNetworkError = !err.response || err.code === 'ERR_NETWORK' || err.message === 'Network Error';
