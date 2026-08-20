@@ -53,24 +53,51 @@ jobs:
       - name: Build installer (Tauri)
         run: npm run tauri:build
 
+      - name: Generate release notes
+        id: notes
+        shell: pwsh
+        run: |
+          $tag = "v${{ steps.version.outputs.version }}"
+          $prevTag = git tag --sort=-v:refname | Select-Object -Skip 1 | Select-Object -First 1
+          $commits = git log "$prevTag..$tag" --oneline --no-merges
+
+          $feat = @()
+          $fix = @()
+          $other = @()
+
+          foreach ($line in $commits) {
+            if ($line -match '^[a-f0-9]+ feat:\s*(.+)') { $feat += $matches[1] }
+            elseif ($line -match '^[a-f0-9]+ fix:\s*(.+)') { $fix += $matches[1] }
+            elseif ($line -notmatch '^[a-f0-9]+ chore: bump version') { $other += $line -replace '^[a-f0-9]+\s*', '' }
+          }
+
+          $body = "## Avipoul $tag`n`n"
+
+          if ($feat.Count -gt 0) {
+            $body += "### Nouveautés`n"
+            foreach ($f in $feat) { $body += "- $f`n" }
+            $body += "`n"
+          }
+          if ($fix.Count -gt 0) {
+            $body += "### Corrections`n"
+            foreach ($f in $fix) { $body += "- $f`n" }
+            $body += "`n"
+          }
+          if ($other.Count -gt 0) {
+            $body += "### Autres`n"
+            foreach ($o in $other) { $body += "- $o`n" }
+            $body += "`n"
+          }
+
+          $body += "**Installateur :** ``Avipoul_${{ steps.version.outputs.version }}_x64-setup.exe`` (joint à cette release)"
+
+          $body = $body -replace "`n", "%0A"
+          "body=$body" | Out-File -Append -Encoding utf8 $env:GITHUB_OUTPUT
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ steps.version.outputs.version }}
           name: Avipoul v${{ steps.version.outputs.version }}
-          body: |
-            ## Avipoul v${{ steps.version.outputs.version }}
-
-            ### Fonctionnalités
-            - **Phases du cycle** : suivi en 6 phases (Broyage, Accouvage, Éclosion, Poussinière, Commercialisation, Nettoyage), durées paramétrables, passage de phase manuel avec blocage, traçabilité (qui, quand)
-            - **Notifications** : cloche dans l'en-tête avec menu déroulant, alertes (phase bloquée, cycle en retard, tâches, alertes sanitaires), actualisation manuelle et automatique (60 s)
-            - **Validations** : workflow de validation des actions sensibles, rejet motivé, auteur (created_by) enregistré
-            - **Recherche** : module multi-critères (cycles, stocks, clients)
-
-            ### CI/CD
-            - Installateur Windows publié automatiquement
-            - Backend déployé automatiquement sur le serveur Datasas (runner self-hosted)
-            - Migrations de base de données exécutées au déploiement
-
-            **Installateur :** `Avipoul_${{ steps.version.outputs.version }}_x64-setup.exe` (joint à cette release)
+          body: ${{ steps.notes.outputs.body }}
           files: frontend/src-tauri/target/release/bundle/nsis/*_x64-setup.exe
