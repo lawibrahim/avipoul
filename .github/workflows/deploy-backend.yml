@@ -44,6 +44,11 @@ jobs:
           sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-07-31_add_created_by_traceability.sql || true
           sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-07-31_add_validation_workflow.sql || true
           sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-08-01_add_phase_durations_and_notifications.sql || true
+          sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-08-20_stocks_revise.sql || true
+          sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-08-20_produits_veterinaires.sql || true
+          sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-08-20_prix_unitaire_vet.sql || true
+          sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-08-20_vet_cycle_link.sql || true
+          sudo -u postgres psql -d avipoul -f /opt/avipoul/backend/migrations/2026-08-20_motif_constraint.sql || true
           sudo -u postgres psql -d avipoul -c "CREATE EXTENSION IF NOT EXISTS unaccent;" || true
 
       - name: Redémarrer le service backend
