@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useRef } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
   Box,
@@ -22,11 +22,29 @@ import {
   FiArrowRight,
   FiLock,
 } from 'react-icons/fi';
-import { cyclesService, VerificationCloture } from '../services/cycles.service';
+import {
+  cyclesService,
+  VerificationCloture,
+  ResiduStock,
+} from '../services/cycles.service';
+import { SOUS_TYPE_LABELS } from '../services/stocks.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useConnectivity } from '../contexts/ConnectivityContext';
 import { responsiveText } from '../theme/designTokens';
 import { useAppToast } from '../components/AppToast';
+
+const TYPE_STOCK_LABELS: Record<string, string> = {
+  aliment: 'Aliment',
+  litiere: 'Litière',
+  vaccin: 'Vaccin',
+};
+
+function perimeResidu(r: ResiduStock): boolean {
+  return (
+    !!r.date_peremption &&
+    r.date_peremption < new Date().toISOString().slice(0, 10)
+  );
+}
 
 function CheckRow({
   label,
@@ -85,15 +103,19 @@ export default function Cloture() {
   const [cloturing, setCloturing] = useState(false);
 
   const toast = useAppToast();
+  const toastStatutAfficheRef = useRef(false);
 
   const loadData = useCallback(async () => {
     if (!id) return;
     try {
       const s = await cyclesService.verificationCloture(id);
       setSummary(s);
+      if (toastStatutAfficheRef.current) return;
       if (s.statut === 'cloture') {
+        toastStatutAfficheRef.current = true;
         toast.info('Ce cycle est déjà clôturé. Consultez son bilan dans la page Bilans.');
       } else if (s.cloturable) {
+        toastStatutAfficheRef.current = true;
         toast.info('Tout est en ordre — ce cycle peut être clôturé.');
       }
     } catch {
@@ -161,6 +183,11 @@ export default function Cloture() {
   const s = summary.sorties_stock;
   const m = summary.mortalites;
   const f = summary.finances;
+
+  const residus = summary.residus ?? [];
+  const autresRecommandations = summary.recommandations.filter(
+    (r) => r.code !== 'stock_restant',
+  );
 
   const ventesOk = v.non_validees === 0 && v.impayees === 0;
   const sortiesOk = s.non_validees === 0;
@@ -280,7 +307,8 @@ export default function Cloture() {
         </CardBody>
       </Card>
 
-      {summary.recommandations.length > 0 && summary.statut === 'en_cours' && (
+      {(autresRecommandations.length > 0 || residus.length > 0) &&
+        summary.statut === 'en_cours' && (
         <Card bg="surface.1" borderColor="warning.1" borderWidth="1px">
           <CardBody>
             <Heading size="sm" color="text.1" mb={2}>
@@ -290,7 +318,7 @@ export default function Cloture() {
               Non bloquant, mais idéalement tout doit être à zéro avant de clôturer et de démarrer le cycle suivant.
             </Text>
             <VStack spacing={2} align="stretch">
-              {summary.recommandations.map((r) => (
+              {autresRecommandations.map((r) => (
                 <HStack key={r.code} spacing={3}>
                   <Icon as={FiAlertTriangle} color="warning.1" boxSize={5} flexShrink={0} />
                   <Text fontSize={responsiveText.sm} color="text.1">
@@ -298,6 +326,44 @@ export default function Cloture() {
                   </Text>
                 </HStack>
               ))}
+              {residus.length > 0 && (
+                <Text fontSize={responsiveText.xs} color="text.3" pt={1}>
+                  Stock résiduel — sera transféré automatiquement au prochain
+                  cycle créé ; les produits périmés seront rejetés
+                </Text>
+              )}
+              {residus.map((r) => {
+                const perime = perimeResidu(r);
+                const secondaire =
+                  r.nom ??
+                  (r.sous_type ? SOUS_TYPE_LABELS[r.sous_type] ?? r.sous_type : '');
+                return (
+                  <HStack
+                    key={`${r.type_stock}-${r.produit_id ?? r.sous_type ?? ''}-${r.unite}`}
+                    spacing={3}
+                  >
+                    <Icon as={FiAlertTriangle} color="warning.1" boxSize={5} flexShrink={0} />
+                    <Text fontSize={responsiveText.sm} color="text.1" flex="1">
+                      {TYPE_STOCK_LABELS[r.type_stock] ?? r.type_stock}
+                      {secondaire ? ` · ${secondaire}` : ''} :{' '}
+                      {Number(r.quantite).toLocaleString('fr-FR')} {r.unite}{' '}
+                      restant{Number(r.quantite) > 1 ? 's' : ''}
+                      {r.date_peremption
+                        ? ` — expire le ${new Date(r.date_peremption).toLocaleDateString('fr-FR')}`
+                        : ''}
+                    </Text>
+                    {perime ? (
+                      <Text fontSize={responsiveText.xs} color="danger.1" flexShrink={0}>
+                        Sera rejeté (périmé)
+                      </Text>
+                    ) : (
+                      <Text fontSize={responsiveText.xs} color="accent.1" flexShrink={0}>
+                        Sera transféré
+                      </Text>
+                    )}
+                  </HStack>
+                );
+              })}
             </VStack>
           </CardBody>
         </Card>

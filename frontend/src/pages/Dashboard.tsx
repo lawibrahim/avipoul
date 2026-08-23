@@ -35,6 +35,7 @@ import { depensesService, Depense } from '../services/depenses.service';
 import { alertesService, Alerte } from '../services/alertes.service';
 import { stocksService, Stock } from '../services/stocks.service';
 import { vaccinationsService, Vaccination } from '../services/vaccinations.service';
+import { produitsService, ProduitVeterinaire } from '../services/produits.service';
 import { useAuth } from '../contexts/AuthContext';
 import Pagination from '../components/Pagination';
 import { useAppToast } from '../components/AppToast';
@@ -99,6 +100,7 @@ export default function Dashboard() {
   const [closedCycles, setClosedCycles] = useState<Cycle[]>([]);
   const [alertes, setAlertes] = useState<Alerte[]>([]);
   const [stocks, setStocks] = useState<Stock[]>([]);
+  const [produitsVet, setProduitsVet] = useState<ProduitVeterinaire[]>([]);
   const [vaccinations, setVaccinations] = useState<Vaccination[]>([]);
   const [exporting, setExporting] = useState(false);
 
@@ -128,24 +130,27 @@ export default function Dashboard() {
               depensesService.getByCycle(cy.id),
               stocksService.getByCycle(cy.id),
               vaccinationsService.getByCycle(cy.id),
+              produitsService.getAll(cy.id),
             ])
           )
         );
-        const [m, v, d, st, vac] = results.reduce(
-          (acc, [m, v, d, st, vac]) => [
+        const [m, v, d, st, vac, pv] = results.reduce(
+          (acc, [m, v, d, st, vac, pv]) => [
             [...acc[0], ...m],
             [...acc[1], ...v],
             [...acc[2], ...d],
             [...acc[3], ...st],
             [...acc[4], ...vac],
+            [...acc[5], ...pv],
           ],
-          [[], [], [], [], []] as [Mortalite[], Vente[], Depense[], Stock[], Vaccination[]]
+          [[], [], [], [], [], []] as [Mortalite[], Vente[], Depense[], Stock[], Vaccination[], ProduitVeterinaire[]]
         );
         setMortalites(m);
         setVentes(v);
         setDepenses(d);
         setStocks(st);
         setVaccinations(vac);
+        setProduitsVet(pv);
       }
     } catch {
       toast.error('Erreur lors du chargement des données');
@@ -187,8 +192,15 @@ export default function Dashboard() {
     .reduce((sum, v) => sum + Number(v.quantite) * Number(v.prix_unitaire) - Number(v.remise || 0), 0);
 
   const totalDepensesCycle = depenses.reduce((sum, d) => sum + Number(d.montant), 0);
-  const tresorerie = totalVentesCycle - totalDepensesCycle;
-  const margeEstimee = totalVentesCycle - (totalDepensesCycle + (currentCycle
+  const totalStockEntrees = stocks
+    .filter((s) => s.sens === 'entree')
+    .reduce((sum, s) => sum + Number(s.cout || 0), 0);
+  const totalDepensesVaccins = produitsVet.reduce(
+    (sum, p) => sum + Number(p.prix_unitaire || 0) * Number(p.quantite_stock || 0), 0
+  );
+  const totalDepensesAvecStock = totalDepensesCycle + totalStockEntrees + totalDepensesVaccins;
+  const tresorerie = totalVentesCycle - totalDepensesAvecStock;
+  const margeEstimee = totalVentesCycle - (totalDepensesAvecStock + (currentCycle
     ? Number(currentCycle.cout_achat_poussins) * currentCycle.effectif_initial
     : 0));
 
@@ -393,7 +405,7 @@ export default function Dashboard() {
                     {tresorerie >= 0 ? '+' : ''}{Math.round(tresorerie).toLocaleString('fr-FR')} KMF
                   </Text>
                   <Text fontSize={{ base: "sm", md: "xs" }} color="text.3">
-                    Ventes: {Math.round(totalVentesCycle).toLocaleString('fr-FR')} | Dépenses: {Math.round(totalDepensesCycle).toLocaleString('fr-FR')}
+                    Ventes: {Math.round(totalVentesCycle).toLocaleString('fr-FR')} | Dépenses: {Math.round(totalDepensesAvecStock).toLocaleString('fr-FR')}
                   </Text>
                 </CardBody>
               </Card>

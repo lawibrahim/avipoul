@@ -3,9 +3,10 @@ import { SequelizeModule } from '@nestjs/sequelize';
 import { Vaccination } from './vaccination.entity.js';
 import { VaccinationsService } from './vaccinations.service.js';
 import { VaccinationsController } from './vaccinations.controller.js';
+import { ProduitVeterinaire } from '../stocks/produit-veterinaire.entity.js';
 
 @Module({
-  imports: [SequelizeModule.forFeature([Vaccination])],
+  imports: [SequelizeModule.forFeature([Vaccination, ProduitVeterinaire])],
   controllers: [VaccinationsController],
   providers: [VaccinationsService],
   exports: [VaccinationsService],

@@ -7,6 +7,8 @@ import {
   Param,
   Post,
   Put,
+  Query,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
@@ -22,8 +24,8 @@ export class ProduitsVeterinairesController {
   ) {}
 
   @Get()
-  findAll() {
-    return this.produitsService.findAll();
+  findAll(@Query('cycle_id') cycleId?: string) {
+    return this.produitsService.findAll(cycleId);
   }
 
   @Get(':id')
@@ -32,13 +34,24 @@ export class ProduitsVeterinairesController {
   }
 
   @Post()
-  create(@Body() dto: CreateProduitVeterinaireDto) {
-    return this.produitsService.create(dto);
+  create(
+    @Body() dto: CreateProduitVeterinaireDto,
+    @Req() req: { user: { id: string } },
+  ) {
+    return this.produitsService.create(dto, req.user.id);
   }
 
   @Put(':id')
   update(@Param('id') id: string, @Body() dto: Partial<CreateProduitVeterinaireDto>) {
     return this.produitsService.update(id, dto);
+  }
+
+  @Post(':id/utiliser')
+  utiliserStock(
+    @Param('id') id: string,
+    @Body('quantite') quantite: number,
+  ) {
+    return this.produitsService.utiliserStock(id, quantite);
   }
 
   @Delete(':id')

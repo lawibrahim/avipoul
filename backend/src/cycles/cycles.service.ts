@@ -8,6 +8,7 @@ import { Op } from 'sequelize';
 import { Cycle } from './cycle.entity.js';
 import { Mortalite } from '../sante/mortalite.entity.js';
 import { MouvementStock } from '../stocks/mouvement-stock.entity.js';
+import { ProduitVeterinaire } from '../stocks/produit-veterinaire.entity.js';
 import { Depense } from '../finances/depense.entity.js';
 import { Vente } from '../ventes/vente.entity.js';
 import { Parametrage } from '../parametrages/parametrage.entity.js';
@@ -27,6 +28,40 @@ const VALID_PHASES = [
   'nettoyage',
 ];
 
+export interface ResiduStock {
+  type_stock: string;
+  sous_type: string | null;
+  unite: string;
+  quantite: number;
+  produit_id?: string;
+  nom?: string | null;
+  date_peremption?: string | null;
+}
+
+export interface TransfertAutoResidu {
+  type_stock: string;
+  libelle: string;
+  quantite: number;
+  unite: string;
+  statut: 'transfere' | 'rejete_perime';
+}
+
+const LIBELLES_TYPE_STOCK: Record<string, string> = {
+  aliment: 'Aliment',
+  litiere: 'Litière',
+  vaccin: 'Vaccin',
+};
+
+const LIBELLES_SOUS_TYPE: Record<string, string> = {
+  demarrage: 'démarrage',
+  croissance: 'croissance',
+  finition: 'finition',
+  ponte: 'ponte',
+  copeaux_bois: 'copeaux de bois',
+  paille: 'paille',
+  cosse_riz: 'cosse de riz',
+};
+
 @Injectable()
 export class CyclesService {
   constructor(
@@ -36,6 +71,8 @@ export class CyclesService {
     private readonly mortaliteModel: typeof Mortalite,
     @InjectModel(MouvementStock)
     private readonly mouvementStockModel: typeof MouvementStock,
+    @InjectModel(ProduitVeterinaire)
+    private readonly produitVetModel: typeof ProduitVeterinaire,
     @InjectModel(Depense)
     private readonly depenseModel: typeof Depense,
     @InjectModel(Vente)
@@ -93,7 +130,7 @@ export class CyclesService {
     });
     const nextNumero = lastCycle ? lastCycle.numero_cycle + 1 : 1;
 
-    return this.cycleModel.create({
+    const nouveauCycle = await this.cycleModel.create({
       id: dto.id,
       numero_cycle: nextNumero,
       date_reception: dto.date_reception,
@@ -102,6 +139,139 @@ export class CyclesService {
       phase_changed_at: new Date(),
       created_by: dto.created_by || null,
     });
+
+    let transferts: TransfertAutoResidu[] = [];
+    try {
+      transferts = await this.associerResidusAuDernierCycleCloture(
+        nouveauCycle,
+      );
+    } catch (err) {
+      console.error(
+        '[cycle] Association automatique des résidus du cycle précédent échouée :',
+        err,
+      );
+    }
+
+    return { ...nouveauCycle.toJSON(), transferts };
+  }
+
+  /**
+   * Associe automatiquement les résidus du dernier cycle clôturé au nouveau
+   * cycle : stocks (aliment/litière) via une sortie + une entrée de motif
+   * 'transfert_cycle', produits vétérinaires via réassignation de leur
+   * cycle_id. Les produits périmés sont rejetés et restent rattachés au
+   * cycle clôturé.
+   */
+  private async associerResidusAuDernierCycleCloture(
+    nouveauCycle: Cycle,
+  ): Promise<TransfertAutoResidu[]> {
+    const dernierCloture = await this.cycleModel.findOne({
+      where: { statut: 'cloture' },
+      order: [['date_cloture', 'DESC']],
+    });
+    if (!dernierCloture) return [];
+
+    const aujourdhui = new Date().toISOString().slice(0, 10);
+    const dateMouvement = nouveauCycle.date_reception || aujourdhui;
+    const resultats: TransfertAutoResidu[] = [];
+
+    const mouvements = await this.mouvementStockModel.findAll({
+      where: { cycle_id: dernierCloture.id },
+      attributes: ['type_stock', 'sous_type', 'sens', 'quantite', 'unite'],
+      raw: true,
+    });
+    const restant = new Map<string, number>();
+    for (const m of mouvements) {
+      const delta =
+        m.sens === 'entree' ? Number(m.quantite) : -Number(m.quantite);
+      const cle = `${m.type_stock}|${m.sous_type ?? ''}|${m.unite}`;
+      restant.set(cle, (restant.get(cle) || 0) + delta);
+    }
+
+    const transaction = await this.mouvementStockModel.sequelize!.transaction();
+    try {
+      for (const [cle, q] of restant.entries()) {
+        if (!(q > 0)) continue;
+        const parts = cle.split('|');
+        const type_stock = parts[0] ?? '';
+        const sous_type = parts[1] ?? '';
+        const unite = parts[2] ?? '';
+        const quantite = Math.round(q * 1000) / 1000;
+        await this.mouvementStockModel.create(
+          {
+            cycle_id: dernierCloture.id,
+            type_stock,
+            sous_type: sous_type || null,
+            sens: 'sortie',
+            quantite,
+            unite,
+            cout: 0,
+            date: dateMouvement,
+            fournisseur: '',
+            motif: 'transfert_cycle',
+            notes: `Transfert automatique vers le cycle #${nouveauCycle.numero_cycle}`,
+            created_by: nouveauCycle.created_by ?? null,
+          },
+          { transaction },
+        );
+        await this.mouvementStockModel.create(
+          {
+            cycle_id: nouveauCycle.id,
+            type_stock,
+            sous_type: sous_type || null,
+            sens: 'entree',
+            quantite,
+            unite,
+            cout: 0,
+            date: dateMouvement,
+            fournisseur: '',
+            motif: 'transfert_cycle',
+            notes: `Transfert automatique depuis le cycle #${dernierCloture.numero_cycle}`,
+            created_by: nouveauCycle.created_by ?? null,
+          },
+          { transaction },
+        );
+        resultats.push({
+          type_stock,
+          libelle: `${LIBELLES_TYPE_STOCK[type_stock] ?? type_stock}${
+            sous_type ? ` ${LIBELLES_SOUS_TYPE[sous_type] ?? sous_type}` : ''
+          }`,
+          quantite,
+          unite,
+          statut: 'transfere',
+        });
+      }
+      await transaction.commit();
+    } catch (err) {
+      await transaction.rollback();
+      throw err;
+    }
+
+    const produits = await this.produitVetModel.findAll({
+      where: { cycle_id: dernierCloture.id, quantite_stock: { [Op.gt]: 0 } },
+    });
+    for (const p of produits) {
+      if (p.date_peremption && p.date_peremption < aujourdhui) {
+        resultats.push({
+          type_stock: 'vaccin',
+          libelle: p.nom,
+          quantite: Number(p.quantite_stock),
+          unite: p.unite,
+          statut: 'rejete_perime',
+        });
+        continue;
+      }
+      await p.update({ cycle_id: nouveauCycle.id });
+      resultats.push({
+        type_stock: 'vaccin',
+        libelle: p.nom,
+        quantite: Number(p.quantite_stock),
+        unite: p.unite,
+        statut: 'transfere',
+      });
+    }
+
+    return resultats;
   }
 
   async update(id: string, dto: UpdateCycleDto, userId?: string) {
@@ -253,20 +423,71 @@ export class CyclesService {
 
     const mouvements = await this.mouvementStockModel.findAll({
       where: { cycle_id: id },
-      attributes: ['type_stock', 'sens', 'quantite'],
+      attributes: ['type_stock', 'sous_type', 'sens', 'quantite', 'unite'],
       raw: true,
     });
     const stockRestant = new Map<string, number>();
     for (const m of mouvements) {
       const delta = m.sens === 'entree' ? Number(m.quantite) : -Number(m.quantite);
-      stockRestant.set(m.type_stock, (stockRestant.get(m.type_stock) || 0) + delta);
+      const cle = `${m.type_stock}|${m.sous_type ?? ''}|${m.unite}`;
+      stockRestant.set(cle, (stockRestant.get(cle) || 0) + delta);
     }
-    const stockNonConsomme = Array.from(stockRestant.entries()).filter(([, q]) => q > 0);
-    for (const [type, q] of stockNonConsomme) {
+    const residus: ResiduStock[] = Array.from(stockRestant.entries())
+      .filter(([, q]) => q > 0)
+      .map(([cle, q]) => {
+        const parts = cle.split('|');
+        const type_stock = parts[0] ?? '';
+        const sous_type = parts[1] ?? '';
+        const unite = parts[2] ?? '';
+        return {
+          type_stock,
+          sous_type: sous_type || null,
+          unite,
+          quantite: parseFloat(q.toFixed(3)),
+        };
+      });
+
+    const produitsVet = await this.produitVetModel.findAll({
+      where: { cycle_id: id, quantite_stock: { [Op.gt]: 0 } },
+      attributes: ['id', 'nom', 'quantite_stock', 'unite', 'date_peremption'],
+      raw: true,
+    });
+    for (const p of produitsVet as Array<{
+      id: string;
+      nom: string;
+      quantite_stock: number;
+      unite: string;
+      date_peremption: string | null;
+    }>) {
+      residus.push({
+        type_stock: 'vaccin',
+        sous_type: null,
+        unite: p.unite,
+        quantite: Number(p.quantite_stock),
+        produit_id: p.id,
+        nom: p.nom,
+        date_peremption: p.date_peremption ?? null,
+      });
+    }
+
+    const ordreType: Record<string, number> = { aliment: 0, vaccin: 1, litiere: 2 };
+    residus.sort(
+      (a, b) =>
+        (ordreType[a.type_stock] ?? 9) - (ordreType[b.type_stock] ?? 9) ||
+        (a.nom ?? a.sous_type ?? '').localeCompare(b.nom ?? b.sous_type ?? ''),
+    );
+    const restantParType = new Map<string, number>();
+    for (const r of residus) {
+      restantParType.set(
+        r.type_stock,
+        (restantParType.get(r.type_stock) || 0) + r.quantite,
+      );
+    }
+    for (const [type, q] of restantParType) {
       recommandations.push({
         code: 'stock_restant',
         label: `${type} de stock non consommé(s)`,
-        count: q,
+        count: parseFloat(q.toFixed(3)),
       });
     }
 
@@ -299,6 +520,7 @@ export class CyclesService {
       en_attente: enAttente,
       appareils_en_retard: appareilsEnRetard,
       recommandations,
+      residus,
       effectif: {
         initial: cycle.effectif_initial,
         morts: mortaliteCumulee || 0,
@@ -419,15 +641,22 @@ export class CyclesService {
 
     const totalDepenses = depenses.reduce((sum, d) => sum + parseFloat(d.montant as unknown as string || '0'), 0);
 
-    const coutPoussins = (Number(cycle.cout_achat_poussins) || 0) * (Number(cycle.effectif_initial) || 0);
-    const coutTotal = coutPoussins + totalDepenses;
+    const coutStockEntrees = await this.mouvementStockModel.sum('cout', {
+      where: { cycle_id: cycleId, sens: 'entree' },
+    }) || 0;
 
-    console.log('=== DEBUG calculerCoutTotal ===');
-    console.log('cycleId:', cycleId);
-    console.log('cout_achat_poussins:', cycle.cout_achat_poussins, 'x effectif_initial:', cycle.effectif_initial, '= coutPoussins:', coutPoussins);
-    console.log('depenses brutes:', depenses.map(d => d.montant));
-    console.log('totalDepenses:', totalDepenses);
-    console.log('coutTotal final:', coutTotal);
+    const produitsVet = await this.produitVetModel.findAll({
+      where: { cycle_id: cycleId },
+      attributes: ['prix_unitaire', 'quantite_stock'],
+      raw: true,
+    });
+    const coutVaccins = produitsVet.reduce(
+      (sum, p) => sum + (Number(p.prix_unitaire) * Number(p.quantite_stock)),
+      0,
+    );
+
+    const coutPoussins = (Number(cycle.cout_achat_poussins) || 0) * (Number(cycle.effectif_initial) || 0);
+    const coutTotal = coutPoussins + totalDepenses + Number(coutStockEntrees) + coutVaccins;
 
     return parseFloat(coutTotal.toFixed(2));
   }

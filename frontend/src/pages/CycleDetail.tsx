@@ -1,4 +1,4 @@
-import { useEffect, useState, useCallback } from 'react';
+import { useEffect, useState, useCallback, useMemo } from 'react';
 import { useDownload } from '../contexts/DownloadContext';
 import { useParams, useNavigate } from 'react-router-dom';
 import {
@@ -30,6 +30,7 @@ import {
   TabPanel,
   IconButton,
   Tooltip,
+  useDisclosure,
   Modal,
   ModalOverlay,
   ModalContent,
@@ -42,7 +43,14 @@ import PageLoading from '../components/PageLoading';
 import TableLoading from '../components/TableLoading';
 import { FiArrowLeft, FiPlus, FiTrash2, FiCheck, FiEdit2, FiDownload, FiEye, FiChevronDown, FiArrowRight } from 'react-icons/fi';
 import { cyclesService, Cycle } from '../services/cycles.service';
-import { stocksService, Stock, CreateStockPayload } from '../services/stocks.service';
+import {
+  stocksService,
+  Stock,
+  SOUS_TYPE_LABELS,
+  MOTIF_LABELS,
+} from '../services/stocks.service';
+import { produitsService, ProduitVeterinaire } from '../services/produits.service';
+import StockFormModal from '../components/StockFormModal';
 import { santeService, Mortalite, CreateMortalitePayload } from '../services/sante.service';
 import { FinancesData } from '../services/ventes.service';
 import { useAuth } from '../contexts/AuthContext';
@@ -67,6 +75,19 @@ const TYPE_STOCK_LABELS: Record<string, string> = {
   litiere: 'Litière',
 };
 
+const TYPE_COLORS: Record<string, string> = {
+  aliment: '#38A169',
+  litiere: '#805AD5',
+  vaccin: '#3182CE',
+};
+
+const VET_TYPE_LABELS: Record<string, string> = {
+  vaccin: 'Vaccin',
+  antibiotique: 'Antibiotique',
+  vitamine: 'Vitamine',
+  autre: 'Autre',
+};
+
 export default function CycleDetail() {
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -75,6 +96,9 @@ export default function CycleDetail() {
 
   const [cycle, setCycle] = useState<Cycle | null>(null);
   const [stocks, setStocks] = useState<Stock[]>([]);
+  const [produits, setProduits] = useState<ProduitVeterinaire[]>([]);
+  const { isOpen, onOpen, onClose } = useDisclosure();
+  const [initialSens, setInitialSens] = useState<'entree' | 'sortie'>('entree');
   const [mortalites, setMortalites] = useState<Mortalite[]>([]);
   const [finances, setFinances] = useState<FinancesData | null>(null);
   const [loading, setLoading] = useState(true);
@@ -90,17 +114,6 @@ export default function CycleDetail() {
   const [editLoading, setEditLoading] = useState(false);
   const [pdfLoading, setPdfLoading] = useState(false);
 
-  // Stock form
-  const [stockForm, setStockForm] = useState<CreateStockPayload>({
-    type_stock: 'aliment',
-    sens: 'entree',
-    quantite: 0,
-    cout: 0,
-    date: new Date().toISOString().slice(0, 10),
-    fournisseur: '',
-  });
-  const [stockLoading, setStockLoading] = useState(false);
-
   // Mortalité form
   const [mortForm, setMortForm] = useState<CreateMortalitePayload>({
     date: new Date().toISOString().slice(0, 10),
@@ -112,11 +125,12 @@ export default function CycleDetail() {
   const loadData = useCallback(async () => {
     if (!id) return;
     try {
-      const [c, s, m, f] = await Promise.all([
+      const [c, s, m, f, p] = await Promise.all([
         cyclesService.getById(id).catch(() => null),
         stocksService.getByCycle(id).catch(() => [] as Stock[]),
         santeService.getByCycle(id).catch(() => [] as Mortalite[]),
         cyclesService.getFinances(id).catch(() => null),
+        produitsService.getAll(id).catch(() => [] as ProduitVeterinaire[]),
       ]);
 
       if (!c) {
@@ -128,6 +142,7 @@ export default function CycleDetail() {
       setNewPhase(c.phase_courante);
       setStocks(s ?? []);
       setMortalites(m ?? []);
+      setProduits(p ?? []);
 
       if (f) {
         setFinances(f);
@@ -237,27 +252,37 @@ export default function CycleDetail() {
     }
   };
 
-  const handleAddStock = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const calculerStockDisponible = useCallback(
+    (typeStock: string, sousType?: string): number => {
+      return stocks
+        .filter(
+          (s) =>
+            s.type_stock === typeStock &&
+            (!sousType || s.sous_type === sousType)
+        )
+        .reduce((sum, s) => {
+          const qte = Number(s.quantite);
+          return sum + (s.sens === 'entree' ? qte : -qte);
+        }, 0);
+    },
+    [stocks]
+  );
+
+  const handleOpenModal = (sens: 'entree' | 'sortie') => {
+    setInitialSens(sens);
+    onOpen();
+  };
+
+  const handleAddStock = async (data: Parameters<typeof stocksService.create>[1]) => {
     if (!id) return;
-    setStockLoading(true);
     try {
-      await stocksService.create(id, stockForm);
+      await stocksService.create(id, data);
+      toast.success(data.sens === 'entree' ? 'Achat enregistré' : 'Distribution enregistrée');
       const s = await stocksService.getByCycle(id);
       setStocks(s);
-      setStockForm({
-        type_stock: 'aliment',
-        sens: 'entree',
-        quantite: 0,
-        cout: 0,
-        date: new Date().toISOString().slice(0, 10),
-        fournisseur: '',
-      });
-      toast.success('Mouvement de stock ajouté');
     } catch {
-      toast.error('Erreur lors de l\'ajout du stock');
-    } finally {
-      setStockLoading(false);
+      toast.error("Erreur lors de l'enregistrement");
+      throw new Error('Erreur');
     }
   };
 
@@ -325,6 +350,29 @@ export default function CycleDetail() {
     ? ((totalMortalite / cycle.effectif_initial) * 100)
     : 0;
   const totalStockCout = (stocks || []).reduce((sum, s) => sum + Number(s.cout), 0);
+
+  const stocksByType = useMemo(() => {
+    return stocks.reduce((acc, s) => {
+      const key = `${s.type_stock}${s.sous_type ? `>${s.sous_type}` : ''}`;
+      if (!acc[key]) acc[key] = { type_stock: s.type_stock, sous_type: s.sous_type, entree: 0, sortie: 0 };
+      const qte = Number(s.quantite);
+      if (s.sens === 'entree') acc[key].entree += qte;
+      else acc[key].sortie += qte;
+      return acc;
+    }, {} as Record<string, { type_stock: string; sous_type: string | null; entree: number; sortie: number }>);
+  }, [stocks]);
+
+  const achatsEntrees = useMemo(() => {
+    return stocks.filter((s) => s.sens === 'entree');
+  }, [stocks]);
+
+  const distributionsSorties = useMemo(() => {
+    return stocks.filter((s) => s.sens === 'sortie');
+  }, [stocks]);
+
+  const totalDepensesVaccins = useMemo(() => {
+    return produits.reduce((sum, p) => sum + Number(p.prix_unitaire) * Number(p.quantite_stock), 0);
+  }, [produits]);
 
   if (loading) {
     return <PageLoading fillHeight />;
@@ -548,202 +596,256 @@ export default function CycleDetail() {
           {/* --- ONGLET STOCKS --- */}
           <TabPanel px={0} pt={4}>
             {cycle.statut === 'en_cours' && (
-              <Card bg="surface.1" borderColor="border.1" borderWidth="1px" mb={4}>
-                <CardBody>
-                  <Heading size="sm" color="text.1" mb={3}>Ajouter un mouvement</Heading>
-                  <Box as="form" onSubmit={handleAddStock}>
-                    <SimpleGrid columns={{ base: 2, md: 6 }} spacing={3}>
-                      <Menu>
-                        <MenuButton
-                          as={Button}
-                          w="100%"
-                          h={{ base: 10, md: 8 }}
-                          size={{ base: "md", md: "sm" }}
-                          bg="surface.2"
-                          borderColor="border.1"
-                          borderWidth="1px"
-                          borderRadius="md"
-                          rightIcon={<FiChevronDown />}
-                          textAlign="left"
-                          justifyContent="space-between"
-                        >
-                          {TYPE_STOCK_LABELS[stockForm.type_stock] || stockForm.type_stock}
-                        </MenuButton>
-                        <MenuList bg="surface.1" borderColor="border.1">
-                          {[
-                            { value: 'aliment', label: 'Aliment' },
-                            { value: 'vaccin', label: 'Vaccin' },
-                            { value: 'litiere', label: 'Litière' },
-                          ].map((opt) => (
-                            <MenuItem
-                              key={opt.value}
-                              bg="surface.1"
-                              _hover={{ bg: 'surface.2' }}
-                              color="text.1"
-                              fontSize={{ base: "md", md: "sm" }}
-                              onClick={() => setStockForm({ ...stockForm, type_stock: opt.value as CreateStockPayload['type_stock'] })}
-                            >
-                              {opt.label}
-                            </MenuItem>
-                          ))}
-                        </MenuList>
-                      </Menu>
-                      <Menu>
-                        <MenuButton
-                          as={Button}
-                          w="100%"
-                          h={{ base: 10, md: 8 }}
-                          size={{ base: "md", md: "sm" }}
-                          bg="surface.2"
-                          borderColor="border.1"
-                          borderWidth="1px"
-                          borderRadius="md"
-                          rightIcon={<FiChevronDown />}
-                          textAlign="left"
-                          justifyContent="space-between"
-                        >
-                          {stockForm.sens === 'entree' ? 'Entrée' : 'Sortie'}
-                        </MenuButton>
-                        <MenuList bg="surface.1" borderColor="border.1">
-                          {[
-                            { value: 'entree', label: 'Entrée' },
-                            { value: 'sortie', label: 'Sortie' },
-                          ].map((opt) => (
-                            <MenuItem
-                              key={opt.value}
-                              bg="surface.1"
-                              _hover={{ bg: 'surface.2' }}
-                              color="text.1"
-                              fontSize={{ base: "md", md: "sm" }}
-                              onClick={() => setStockForm({ ...stockForm, sens: opt.value as CreateStockPayload['sens'] })}
-                            >
-                              {opt.label}
-                            </MenuItem>
-                          ))}
-                        </MenuList>
-                      </Menu>
-                      <Input
-                        type="number"
-                        placeholder="Quantité"
-                        value={stockForm.quantite || ''}
-                        onChange={(e) => setStockForm({ ...stockForm, quantite: Number(e.target.value) })}
-                        bg="surface.2"
-                        borderColor="border.1"
-                        size="sm"
-                        borderRadius="md"
-                        min={0}
-                        required
-                      />
-                      <Input
-                        type="number"
-                        placeholder="Coût (KMF)"
-                        value={stockForm.cout || ''}
-                        onChange={(e) => setStockForm({ ...stockForm, cout: Number(e.target.value) })}
-                        bg="surface.2"
-                        borderColor="border.1"
-                        size="sm"
-                        borderRadius="md"
-                        min={0}
-                        required
-                      />
-                      <Input
-                        type="date"
-                        value={stockForm.date}
-                        onChange={(e) => setStockForm({ ...stockForm, date: e.target.value })}
-                        bg="surface.2"
-                        borderColor="border.1"
-                        size="sm"
-                        borderRadius="md"
-                        required
-                      />
-                      <Input
-                        placeholder="Fournisseur"
-                        value={stockForm.fournisseur}
-                        onChange={(e) => setStockForm({ ...stockForm, fournisseur: e.target.value })}
-                        bg="surface.2"
-                        borderColor="border.1"
-                        size="sm"
-                        borderRadius="md"
-                        required
-                      />
-                    </SimpleGrid>
-                    <Button
-                      type="submit"
-                      mt={3}
-                      size="sm"
-                      bg="accent.1"
-                      color="gray.900"
-                      _hover={{ bg: 'accent.2' }}
-                      leftIcon={<FiPlus />}
-                      isLoading={stockLoading}
-                      fontWeight="bold"
-                    >
-                      Ajouter
-                    </Button>
-                  </Box>
-                </CardBody>
-              </Card>
-            )}
-
-            {stocks.length === 0 ? (
-              <Text color="text.3" textAlign="center" fontSize="sm" py={6}>Aucun mouvement de stock.</Text>
-            ) : (
-              <Box overflowX="auto">
-                <Table size="sm" variant="simple">
-                  <Thead>
-                    <Tr>
-                      <Th color="text.3">Date</Th>
-                      <Th color="text.3">Type</Th>
-                      <Th color="text.3">Sens</Th>
-                      <Th color="text.3">Quantité</Th>
-                      <Th color="text.3">Coût</Th>
-                      <Th color="text.3">Fournisseur</Th>
-                      <Th color="text.3">Enregistré par</Th>
-                      <Th />
-                    </Tr>
-                  </Thead>
-                  <Tbody>
-                    {stocks.map((s) => (
-                      <Tr key={s.id}>
-                        <Td color="text.2">{new Date(s.date).toLocaleDateString('fr-FR')}</Td>
-                        <Td color="text.2">{TYPE_STOCK_LABELS[s.type_stock] || s.type_stock}</Td>
-                        <Td>
-                          <Badge bg={s.sens === 'entree' ? 'success.1' : 'warning.1'} color="white" fontSize="xs">
-                            {s.sens === 'entree' ? 'Entrée' : 'Sortie'}
-                          </Badge>
-                        </Td>
-                        <Td color="text.2">{Math.round(s.quantite)}</Td>
-                        <Td color="text.2">{Math.round(s.cout).toLocaleString('fr-FR')} KMF</Td>
-                        <Td color="text.2">{s.fournisseur}</Td>
-                        <Td color="text.3" fontSize="xs">{creatorLabel(s.creator)}</Td>
-                        <Td>
-                          {cycle.statut === 'en_cours' && (
-                            <Tooltip label="Supprimer">
-                              <IconButton
-                                aria-label="Supprimer"
-                                icon={<FiTrash2 />}
-                                size="xs"
-                                variant="ghost"
-                                color="danger.1"
-                                onClick={() => handleDeleteStock(s.id)}
-                              />
-                            </Tooltip>
-                          )}
-                        </Td>
-                      </Tr>
-                    ))}
-                  </Tbody>
-                </Table>
-              </Box>
-            )}
-
-            {stocks.length > 0 && (
-              <HStack justify="flex-end" mt={3}>
-                <Text fontSize="sm" color="text.3">
-                  Total coût: <strong color="text.1">{Math.round(totalStockCout).toLocaleString('fr-FR')} KMF</strong>
-                </Text>
+              <HStack justify="flex-end" mb={4} spacing={2}>
+                <Button
+                  size="sm"
+                  bg="accent.1"
+                  color="gray.900"
+                  _hover={{ bg: 'accent.2' }}
+                  leftIcon={<FiPlus />}
+                  fontWeight="bold"
+                  onClick={() => handleOpenModal('entree')}
+                >
+                  Nouvel achat
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  borderColor="border.1"
+                  color="text.2"
+                  leftIcon={<FiPlus />}
+                  onClick={() => handleOpenModal('sortie')}
+                >
+                  Distribution
+                </Button>
               </HStack>
             )}
+
+            <SimpleGrid columns={{ base: 1, md: 3 }} spacing={4} mb={4}>
+              {Object.entries(stocksByType).map(([key, data]) => {
+                const solde = data.entree - data.sortie;
+                return (
+                  <Card key={key} bg="surface.1" borderColor={TYPE_COLORS[data.type_stock] || 'border.1'} borderWidth="1px">
+                    <CardBody py={3} px={4}>
+                      <HStack justify="space-between" align="start">
+                        <Box>
+                          <Text fontSize="xs" color="text.3">
+                            {TYPE_STOCK_LABELS[data.type_stock] || data.type_stock}
+                          </Text>
+                          {data.sous_type && (
+                            <Text fontSize="xs" color="text.3" fontStyle="italic">
+                              {SOUS_TYPE_LABELS[data.sous_type] || data.sous_type}
+                            </Text>
+                          )}
+                        </Box>
+                        <Badge
+                          bg={solde > 0 ? 'rgba(56,161,105,0.15)' : solde === 0 ? 'rgba(128,128,128,0.15)' : 'rgba(229,62,62,0.15)'}
+                          color={solde > 0 ? 'success.1' : solde === 0 ? 'text.3' : 'danger.1'}
+                          fontSize="xs"
+                          px={2}
+                          borderRadius="full"
+                        >
+                          {solde > 0 ? 'En stock' : solde === 0 ? 'Épuisé' : 'Négatif'}
+                        </Badge>
+                      </HStack>
+                      <HStack justify="space-between" mt={2}>
+                        <Text fontSize="sm" color="success.1">Entrées: {data.entree.toLocaleString('fr-FR')}</Text>
+                        <Text fontSize="sm" color="danger.1">Sorties: {data.sortie.toLocaleString('fr-FR')}</Text>
+                      </HStack>
+                      <Text fontSize="lg" fontWeight="bold" color={solde > 0 ? 'text.1' : 'danger.1'} mt={1}>
+                        Stock: {solde.toLocaleString('fr-FR')}
+                      </Text>
+                    </CardBody>
+                  </Card>
+                );
+              })}
+              {produits.length > 0 && (() => {
+                const quantitesParUnite = produits.reduce((acc, p) => {
+                  const qte = Number(p.quantite_stock);
+                  if (!(qte > 0)) return acc;
+                  acc[p.unite] = (acc[p.unite] || 0) + qte;
+                  return acc;
+                }, {} as Record<string, number>);
+                const detailUnites =
+                  Object.entries(quantitesParUnite)
+                    .map(([unite, qte]) => `${qte.toLocaleString('fr-FR')} ${unite}`)
+                    .join(' · ') || '0';
+                return (
+                  <Card bg="surface.1" borderColor={TYPE_COLORS.vaccin || 'border.1'} borderWidth="1px">
+                    <CardBody py={3} px={4}>
+                      <HStack justify="space-between" align="start">
+                        <Box>
+                          <Text fontSize="xs" color="text.3">Vaccins / Produits vétérinaires</Text>
+                          <Text fontSize="xs" color="text.3" fontStyle="italic">
+                            Cycle #{cycle.numero_cycle} ({produits.length} produits)
+                          </Text>
+                        </Box>
+                        <Badge
+                          bg={detailUnites !== '0' ? 'rgba(49,130,206,0.15)' : 'rgba(128,128,128,0.15)'}
+                          color={detailUnites !== '0' ? 'blue.300' : 'text.3'}
+                          fontSize="xs"
+                          px={2}
+                          borderRadius="full"
+                        >
+                          {detailUnites !== '0' ? 'Disponible' : 'Épuisé'}
+                        </Badge>
+                      </HStack>
+                      <HStack justify="space-between" mt={2}>
+                        {totalDepensesVaccins > 0 && (
+                          <Text fontSize="xs" color="text.3" mt={1}>
+                            Dépenses: {totalDepensesVaccins.toLocaleString('fr-FR')} KMF
+                          </Text>
+                        )}
+                      </HStack>
+                      <Text fontSize="lg" fontWeight="bold" color={detailUnites !== '0' ? 'text.1' : 'text.3'} mt={1}>
+                        Stock: {detailUnites}
+                      </Text>
+                    </CardBody>
+                  </Card>
+                );
+              })()}
+            </SimpleGrid>
+
+            <Tabs variant="enclosed" colorScheme="blue" size="sm">
+              <TabList>
+                <Tab fontSize="xs" _selected={{ bg: 'surface.2', color: 'accent.1' }} color="text.3">
+                  Achats
+                </Tab>
+                <Tab fontSize="xs" _selected={{ bg: 'surface.2', color: 'accent.1' }} color="text.3">
+                  Distributions
+                </Tab>
+              </TabList>
+              <TabPanels>
+                <TabPanel px={0}>
+                  <Box overflowX="auto">
+                    <Table size="sm" variant="simple">
+                      <Thead>
+                        <Tr>
+                          <Th color="text.3">Date</Th>
+                          <Th color="text.3">Type</Th>
+                          <Th color="text.3">Quantité</Th>
+                          <Th color="text.3">Coût total</Th>
+                          <Th color="text.3">Fournisseur</Th>
+                          <Th color="text.3">Motif</Th>
+                          <Th color="text.3">Par</Th>
+                        </Tr>
+                      </Thead>
+                      <Tbody>
+                        {achatsEntrees.length === 0 && produits.length === 0 ? (
+                          <Tr>
+                            <Td colSpan={7}>
+                              <Text color="text.3" textAlign="center" fontSize="sm" py={6}>Aucun achat enregistré.</Text>
+                            </Td>
+                          </Tr>
+                        ) : (
+                          <>
+                            {achatsEntrees.map((s) => (
+                              <Tr key={s.id}>
+                                <Td color="text.2">{new Date(s.date).toLocaleDateString('fr-FR')}</Td>
+                                <Td>
+                                  <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS[s.type_stock] || 'surface.3'} color="white">
+                                    {TYPE_STOCK_LABELS[s.type_stock] || s.type_stock}
+                                  </Box>
+                                </Td>
+                                <Td color="text.2" fontWeight="medium">{Number(s.quantite).toLocaleString('fr-FR')}</Td>
+                                <Td color="text.2">{Number(s.cout) > 0 ? `${Number(s.cout).toLocaleString('fr-FR')} KMF` : '—'}</Td>
+                                <Td color="text.2">{s.fournisseur || '—'}</Td>
+                                <Td>
+                                  {s.motif ? (
+                                    <Badge bg="rgba(128,90,213,0.15)" color="purple.300" fontSize="xs" px={2} borderRadius="full">
+                                      {MOTIF_LABELS[s.motif] || s.motif}
+                                    </Badge>
+                                  ) : '—'}
+                                </Td>
+                                <Td color="text.3" fontSize="xs">{creatorLabel(s.creator)}</Td>
+                              </Tr>
+                            ))}
+                            {produits.map((p) => (
+                              <Tr key={`vet-${p.id}`}>
+                                <Td color="text.2">{new Date(p.created_at).toLocaleDateString('fr-FR')}</Td>
+                                <Td>
+                                  <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS.vaccin || 'surface.3'} color="white">
+                                    {VET_TYPE_LABELS[p.type_produit] || p.type_produit}
+                                  </Box>
+                                </Td>
+                                <Td color="text.2" fontWeight="medium">{Number(p.quantite_stock).toLocaleString('fr-FR')} {p.unite}</Td>
+                                <Td color="text.2">
+                                  {Number(p.prix_unitaire) > 0 ? `${(Number(p.quantite_stock) * Number(p.prix_unitaire)).toLocaleString('fr-FR')} KMF` : '—'}
+                                </Td>
+                                <Td color="text.2">{p.fournisseur || '—'}</Td>
+                                <Td>—</Td>
+                                <Td color="text.3" fontSize="xs">{creatorLabel(p.creator)}</Td>
+                              </Tr>
+                            ))}
+                          </>
+                        )}
+                      </Tbody>
+                    </Table>
+                  </Box>
+                </TabPanel>
+                <TabPanel px={0}>
+                  <Box overflowX="auto">
+                    <Table size="sm" variant="simple">
+                      <Thead>
+                        <Tr>
+                          <Th color="text.3">Date</Th>
+                          <Th color="text.3">Type</Th>
+                          <Th color="text.3">Sous-type</Th>
+                          <Th color="text.3">Quantité</Th>
+                          <Th color="text.3">Motif</Th>
+                          <Th color="text.3">Distributeur</Th>
+                          <Th color="text.3">Actions</Th>
+                        </Tr>
+                      </Thead>
+                      <Tbody>
+                        {distributionsSorties.length === 0 ? (
+                          <Tr>
+                            <Td colSpan={7}>
+                              <Text color="text.3" textAlign="center" fontSize="sm" py={6}>Aucune distribution enregistrée.</Text>
+                            </Td>
+                          </Tr>
+                        ) : (
+                          distributionsSorties.map((s) => (
+                            <Tr key={s.id}>
+                              <Td color="text.2">{new Date(s.date).toLocaleDateString('fr-FR')}</Td>
+                              <Td>
+                                <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS[s.type_stock] || 'surface.3'} color="white">
+                                  {TYPE_STOCK_LABELS[s.type_stock] || s.type_stock}
+                                </Box>
+                              </Td>
+                              <Td color="text.2" fontSize="xs">{s.sous_type ? (SOUS_TYPE_LABELS[s.sous_type] || s.sous_type) : '—'}</Td>
+                              <Td color="text.2" fontWeight="medium">{Number(s.quantite).toLocaleString('fr-FR')}</Td>
+                              <Td>
+                                {s.motif ? (
+                                  <Badge bg="rgba(128,90,213,0.15)" color="purple.300" fontSize="xs" px={2} borderRadius="full">
+                                    {MOTIF_LABELS[s.motif] || s.motif}
+                                  </Badge>
+                                ) : '—'}
+                              </Td>
+                              <Td color="text.3" fontSize="xs">{creatorLabel(s.creator)}</Td>
+                              <Td>
+                                {cycle.statut === 'en_cours' && (
+                                  <Tooltip label="Supprimer">
+                                    <IconButton
+                                      aria-label="Supprimer"
+                                      icon={<FiTrash2 />}
+                                      size="xs"
+                                      variant="ghost"
+                                      color="danger.1"
+                                      onClick={() => setDeleteStockTargetId(s.id)}
+                                    />
+                                  </Tooltip>
+                                )}
+                              </Td>
+                            </Tr>
+                          ))
+                        )}
+                      </Tbody>
+                    </Table>
+                  </Box>
+                </TabPanel>
+              </TabPanels>
+            </Tabs>
           </TabPanel>
 
           {/* --- ONGLET MORTALITÉ --- */}
@@ -928,6 +1030,14 @@ export default function CycleDetail() {
           </TabPanel>
         </TabPanels>
       </Tabs>
+      <StockFormModal
+        isOpen={isOpen}
+        onClose={onClose}
+        onSubmit={handleAddStock}
+        stockDisponible={calculerStockDisponible}
+        stocks={stocks}
+        initialSens={initialSens}
+      />
       <ConfirmModal
         isOpen={deleteStockTargetId !== null}
         onClose={() => setDeleteStockTargetId(null)}

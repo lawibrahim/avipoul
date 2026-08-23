@@ -8,6 +8,7 @@ export interface Vaccination {
   produit: string;
   date_prevue: string;
   date_realisee: string | null;
+  quantite_utilisee: number | null;
   rappel: boolean;
   notes: string | null;
   created_at: string;
@@ -20,6 +21,7 @@ export interface CreateVaccinationPayload {
   produit: string;
   date_prevue: string;
   date_realisee?: string;
+  quantite_utilisee?: number;
   rappel?: boolean;
   notes?: string;
 }

@@ -37,7 +37,7 @@ export default function ScrollBar({
   minThumb = 28,
   trackCrossSize = 6,
   thumbCrossSize = 1,
-  thumbColor = '#90CDF4',
+  thumbColor = 'accent.1',
   thumbRadius = '999px',
   zIndex = 10,
   bottom = -3,
@@ -88,11 +88,15 @@ export default function ScrollBar({
       const el2 = scrollRef?.current;
       if (!el2) return;
       const track = trackRef.current;
+      const rawTrackSize = track
+        ? (isX ? track.clientWidth : track.clientHeight)
+        : 0;
+      const fallbackSize = isX ? el2.clientWidth : el2.clientHeight;
       setState({
         scrollPos: isX ? el2.scrollLeft : el2.scrollTop,
         scrollSize: isX ? el2.scrollWidth : el2.scrollHeight,
         clientSize: isX ? el2.clientWidth : el2.clientHeight,
-        trackSize: isX ? (track?.clientWidth ?? el2.clientWidth) : (track?.clientHeight ?? el2.clientHeight),
+        trackSize: rawTrackSize > 0 ? rawTrackSize : fallbackSize,
       });
     };
 

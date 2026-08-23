@@ -418,7 +418,7 @@ export function Search({ isOpen, onClose }: SearchProps) {
             bottom={0}
             right={0}
             thumbCrossSize={4}
-            thumbColor="accent.60"
+            thumbColor="accent.1"
           />
           </Box>
         </ModalBody>

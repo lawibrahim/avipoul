@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   Drawer,
   DrawerBody,
@@ -26,6 +26,7 @@ import {
   Tooltip,
 } from '@chakra-ui/react';
 import { FiCopy, FiRefreshCw } from 'react-icons/fi';
+import ScrollBar from './Scrollbar';
 
 interface DrawerCalculateProps {
   isOpen: boolean;
@@ -185,6 +186,8 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
     setPvrCoutRevient(''); setPvrMarge('');
   };
 
+  const tabPanelsRef = useRef<HTMLDivElement>(null);
+
   return (
     <Drawer isOpen={isOpen} placement="right" onClose={onClose} size="md">
       <DrawerOverlay />
@@ -196,7 +199,7 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
           </HStack>
         </DrawerHeader>
 
-        <DrawerBody p={0}>
+        <DrawerBody p={0} overflow="hidden">
           <Tabs variant="enclosed" colorScheme="blue" size="sm" h="100%" display="flex" flexDirection="column">
             <TabList px={4} pt={3} flexShrink={0}>
               <Tab fontSize="xs" _selected={{ bg: 'surface.2', color: 'accent.1' }} color="text.3">
@@ -213,7 +216,18 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
               </Tab>
             </TabList>
 
-            <TabPanels flex={1} overflowY="auto" pb={4}>
+            <Box position="relative" flex={1} minH={0}>
+              <Box
+                ref={tabPanelsRef}
+                h="100%"
+                overflowY="auto"
+                pb={4}
+                sx={{
+                  scrollbarWidth: 'none',
+                  '&::-webkit-scrollbar': { display: 'none' },
+                }}
+              >
+              <TabPanels h="100%">
               {/* === ONGLET RENTABILITE === */}
               <TabPanel px={4} pt={4}>
                 <VStack spacing={4} align="stretch">
@@ -441,7 +455,19 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
                   <CopyButton text={`Prix de vente recommandé: ${fmt(prixVenteRecommande)} KMF`} />
                 </VStack>
               </TabPanel>
-            </TabPanels>
+              </TabPanels>
+              </Box>
+              <ScrollBar
+                scrollRef={tabPanelsRef}
+                orientation="y"
+                top={2}
+                bottom={2}
+                right={0}
+                trackCrossSize={6}
+                thumbCrossSize={4}
+                thumbColor="accent.1"
+              />
+            </Box>
           </Tabs>
         </DrawerBody>
 

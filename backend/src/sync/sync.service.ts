@@ -88,10 +88,12 @@ export class SyncService implements OnModuleInit {
   }
 
   /**
-   * Appareils "en retard" pour un cycle : appareils enregistrés des utilisateurs
-   * qui ont créé ou validé des données de ce cycle et dont la dernière
-   * synchronisation est trop ancienne. La clôture est bloquée tant qu'il en
-   * reste, car un appareil hors-ligne peut détenir des actions non remontées.
+   * Appareils "en retard" pour un cycle : utilisateurs qui ont créé ou validé
+   * des données de ce cycle et dont AUCUN appareil n'a synchronisé récemment.
+   * La clôture est bloquée tant qu'il en reste, car un appareil hors-ligne
+   * peut détenir des actions non remontées. Une seule identité d'appareil
+   * obsolète (réinstallation, stockage vidé, autre navigateur) ne doit pas
+   * bloquer un utilisateur dont l'appareil actuel est à jour.
    */
   async appareilsEnRetard(
     cycleId: string,
@@ -155,18 +157,33 @@ export class SyncService implements OnModuleInit {
       userMap.set(u.id, { nom: u.nom, prenom: u.prenom ?? '' });
     }
 
-    return devices
-      .filter((d) => !d.last_sync_at || d.last_sync_at < seuil)
-      .map((d) => {
-        const u = userMap.get(d.user_id) ?? { nom: '', prenom: '' };
-        return {
-          user_id: d.user_id,
-          nom: u.nom,
-          prenom: u.prenom,
-          device_id: d.device_id,
-          last_sync_at: d.last_sync_at,
-          last_seen_at: d.last_seen_at,
-        };
-      });
+    const tempsSync = (a: AppareilEnRetard): number =>
+      a.last_sync_at ? a.last_sync_at.getTime() : -1;
+
+    const dernierSyncParUser = new Map<string, AppareilEnRetard>();
+    for (const d of devices) {
+      const u = userMap.get(d.user_id) ?? { nom: '', prenom: '' };
+      const candidat: AppareilEnRetard = {
+        user_id: d.user_id,
+        nom: u.nom,
+        prenom: u.prenom,
+        device_id: d.device_id,
+        last_sync_at: d.last_sync_at,
+        last_seen_at: d.last_seen_at,
+      };
+      const actuel = dernierSyncParUser.get(d.user_id);
+      if (
+        !actuel ||
+        tempsSync(candidat) > tempsSync(actuel) ||
+        (tempsSync(candidat) === tempsSync(actuel) &&
+          candidat.last_seen_at > actuel.last_seen_at)
+      ) {
+        dernierSyncParUser.set(d.user_id, candidat);
+      }
+    }
+
+    return Array.from(dernierSyncParUser.values()).filter(
+      (a) => !a.last_sync_at || a.last_sync_at < seuil,
+    );
   }
 }

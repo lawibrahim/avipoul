@@ -64,6 +64,7 @@ class AvipoulDatabase extends Dexie {
   parametrages!: Table<CacheRecord, string>;
   alertes!: Table<CacheRecord, string>;
   vaccinations!: Table<CacheRecord, string>;
+  produitsVeterinaires!: Table<CacheRecord, string>;
   syncQueue!: Table<SyncQueueRecord, string>;
   meta!: Table<MetaRecord, string>;
   responses!: Table<ResponseRecord, string>;
@@ -93,6 +94,9 @@ class AvipoulDatabase extends Dexie {
     });
     this.version(4).stores({
       myWrites: 'id',
+    });
+    this.version(5).stores({
+      produitsVeterinaires: 'id, cycle_id, updated_at',
     });
   }
 }

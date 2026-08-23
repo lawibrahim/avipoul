@@ -7,7 +7,6 @@ import {
   Heading,
   Menu,
   MenuButton,
-  MenuList,
   MenuItem,
   Text,
   VStack,
@@ -24,6 +23,7 @@ import {
 import PageLoading from '../components/PageLoading';
 import TableLoading from '../components/TableLoading';
 import { FiChevronDown } from 'react-icons/fi';
+import ScrollableMenuList from '../components/ScrollableMenuList';
 import { cyclesService, Cycle } from '../services/cycles.service';
 import { depensesService, Depense } from '../services/depenses.service';
 import { ventesService, Vente } from '../services/ventes.service';
@@ -136,7 +136,7 @@ export default function Bilans() {
               : 'Sélectionner un cycle'
             }
           </MenuButton>
-          <MenuList bg="surface.1" borderColor="border.1" maxH="300px" overflowY="auto">
+          <ScrollableMenuList bg="surface.1" borderColor="border.1">
             {cycles.map((c) => (
               <MenuItem
                 key={c.id}
@@ -152,7 +152,7 @@ export default function Bilans() {
                 Cycle #{c.numero_cycle} — {new Date(c.date_reception).toLocaleDateString('fr-FR')} ({c.statut === 'cloture' ? 'Clôturé' : 'En cours'})
               </MenuItem>
             ))}
-          </MenuList>
+          </ScrollableMenuList>
         </Menu>
       </Box>
 

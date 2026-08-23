@@ -35,8 +35,10 @@ import {
 import PageLoading from '../components/PageLoading';
 import { FiPlus, FiTrash2, FiEdit2, FiAlertTriangle, FiChevronDown } from 'react-icons/fi';
 import { produitsService, ProduitVeterinaire, CreateProduitPayload } from '../services/produits.service';
+import { cyclesService, Cycle } from '../services/cycles.service';
 import ConfirmModal from '../components/ConfirmModal';
 import { useAppToast } from '../components/AppToast';
+import { creatorLabel } from '../utils/creatorLabel';
 
 const TYPE_LABELS: Record<string, string> = {
   vaccin: 'Vaccin',
@@ -50,6 +52,7 @@ const ITEMS_PER_PAGE = 10;
 export default function ProduitsVeterinaires() {
   const toast = useAppToast();
   const [produits, setProduits] = useState<ProduitVeterinaire[]>([]);
+  const [activeCycle, setActiveCycle] = useState<Cycle | null>(null);
   const [loading, setLoading] = useState(true);
   const [submitting, setSubmitting] = useState(false);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
@@ -64,11 +67,18 @@ export default function ProduitsVeterinaires() {
     quantite_stock: 0,
     unite: 'dose',
     seuil_alerte: 0,
+    prix_unitaire: 0,
+    fournisseur: '',
     date_peremption: '',
   });
 
   useEffect(() => {
-    loadProduits();
+    cyclesService.getAll()
+      .then((c) => {
+        const actif = c.find((cy) => cy.statut === 'en_cours');
+        if (actif) setActiveCycle(actif);
+      })
+      .finally(() => loadProduits());
   }, []);
 
   const loadProduits = () => {
@@ -80,7 +90,7 @@ export default function ProduitsVeterinaires() {
 
   const openCreate = () => {
     setEditingId(null);
-    setForm({ nom: '', type_produit: 'vaccin', quantite_stock: 0, unite: 'dose', seuil_alerte: 0, date_peremption: '' });
+    setForm({ nom: '', type_produit: 'vaccin', quantite_stock: 0, unite: 'dose', seuil_alerte: 0, prix_unitaire: 0, fournisseur: '', date_peremption: '' });
     onOpen();
   };
 
@@ -92,6 +102,8 @@ export default function ProduitsVeterinaires() {
       quantite_stock: p.quantite_stock,
       unite: p.unite,
       seuil_alerte: p.seuil_alerte,
+      prix_unitaire: p.prix_unitaire,
+      fournisseur: p.fournisseur || '',
       date_peremption: p.date_peremption || '',
     });
     onOpen();
@@ -104,7 +116,7 @@ export default function ProduitsVeterinaires() {
         await produitsService.update(editingId, form);
         toast.success('Produit modifié');
       } else {
-        await produitsService.create(form);
+        await produitsService.create({ ...form, cycle_id: activeCycle?.id });
         toast.success('Produit ajouté');
       }
       onClose();
@@ -149,7 +161,14 @@ export default function ProduitsVeterinaires() {
   return (
     <VStack spacing={6} align="stretch">
       <HStack justify="space-between" flexWrap="wrap" gap={2}>
-        <Heading size="lg" color="text.1">Produits vétérinaires</Heading>
+        <HStack spacing={3} align="center">
+          <Heading size="lg" color="text.1">Produits vétérinaires</Heading>
+          {activeCycle && (
+            <Badge fontSize="xs" colorScheme="teal" px={2} borderRadius="full">
+              Cycle actif: C#{activeCycle.numero_cycle}
+            </Badge>
+          )}
+        </HStack>
         <Button
           leftIcon={<FiPlus />}
           bg="accent.1"
@@ -181,37 +200,49 @@ export default function ProduitsVeterinaires() {
           <Table size="sm" variant="simple">
             <Thead>
               <Tr>
-                <Th color="text.3">Nom</Th>
-                <Th color="text.3">Type</Th>
-                <Th color="text.3">Stock</Th>
-                <Th color="text.3">Seuil alerte</Th>
-                <Th color="text.3">Péremption</Th>
-                <Th color="text.3">Actions</Th>
+                <Th fontSize="10px" color="text.3">Nom</Th>
+                <Th fontSize="10px" color="text.3" display={{ base: "none", md: "table-cell" }}>Type</Th>
+                <Th fontSize="10px" color="text.3">Stock</Th>
+                <Th fontSize="10px" color="text.3" display={{ base: "none", md: "table-cell" }}>Prix unit.</Th>
+                <Th fontSize="10px" color="text.3" display={{ base: "none", lg: "table-cell" }}>Fournisseur</Th>
+                <Th fontSize="10px" color="text.3" display={{ base: "none", md: "table-cell" }}>Seuil alerte</Th>
+                <Th fontSize="10px" color="text.3" display={{ base: "none", md: "table-cell" }}>Péremption</Th>
+                <Th fontSize="10px" color="text.3" display={{ base: "none", md: "table-cell" }}>Cycle</Th>
+                <Th fontSize="10px" color="text.3" display={{ base: "none", lg: "table-cell" }}>Enregistré par</Th>
+                <Th fontSize="10px" color="text.3">Actions</Th>
               </Tr>
             </Thead>
             <Tbody>
               {paginatedProduits.map((p) => {
-                const stockBas = parseFloat(String(p.quantite_stock)) <= parseFloat(String(p.seuil_alerte)) && parseFloat(String(p.seuil_alerte)) > 0;
+                const stockBas = Number(p.quantite_stock) <= Number(p.seuil_alerte) && Number(p.seuil_alerte) > 0;
                 const peremptionSoon = p.date_peremption && (new Date(p.date_peremption).getTime() - Date.now()) < 30 * 24 * 60 * 60 * 1000 && (new Date(p.date_peremption).getTime() - Date.now()) > 0;
                 const expire = p.date_peremption && new Date(p.date_peremption).getTime() < Date.now();
                 return (
                   <Tr key={p.id}>
-                    <Td color="text.1" fontWeight="medium">
+                    <Td color="text.1" fontWeight="medium" maxW={{ base: "120px", md: "200px" }}>
                       <HStack spacing={1}>
                         {stockBas && <FiAlertTriangle color="var(--chakra-colors-orange-400)" size={14} />}
-                        <Text as="span">{p.nom}</Text>
+                        {p.nom.length > 24 ? (
+                          <Tooltip label={p.nom} placement="top" hasArrow>
+                            <Text as="span" noOfLines={1} cursor="default">{p.nom}</Text>
+                          </Tooltip>
+                        ) : (
+                          <Text as="span">{p.nom}</Text>
+                        )}
                       </HStack>
                     </Td>
-                    <Td>
+                    <Td display={{ base: "none", md: "table-cell" }}>
                       <Badge fontSize="xs" colorScheme={p.type_produit === 'vaccin' ? 'blue' : p.type_produit === 'antibiotique' ? 'red' : p.type_produit === 'vitamine' ? 'green' : 'gray'}>
                         {TYPE_LABELS[p.type_produit] || p.type_produit}
                       </Badge>
                     </Td>
                     <Td color={stockBas ? 'danger.1' : 'text.2'} fontWeight={stockBas ? 'bold' : 'normal'}>
-                      {parseFloat(String(p.quantite_stock)).toLocaleString('fr-FR')} {p.unite}
+                      {Number(p.quantite_stock).toLocaleString('fr-FR')} {p.unite}
                     </Td>
-                    <Td color="text.2">{parseFloat(String(p.seuil_alerte)).toLocaleString('fr-FR')} {p.unite}</Td>
-                    <Td>
+                    <Td color="text.2" display={{ base: "none", md: "table-cell" }}>{Number(p.prix_unitaire).toLocaleString('fr-FR')} KMF</Td>
+                    <Td color="text.2" display={{ base: "none", lg: "table-cell" }}>{p.fournisseur || '—'}</Td>
+                    <Td color="text.2" display={{ base: "none", md: "table-cell" }}>{Number(p.seuil_alerte).toLocaleString('fr-FR')} {p.unite}</Td>
+                    <Td display={{ base: "none", md: "table-cell" }}>
                       {p.date_peremption ? (
                         <Text fontSize="sm" color={expire ? 'danger.1' : peremptionSoon ? 'orange.400' : 'text.2'}>
                           {new Date(p.date_peremption).toLocaleDateString('fr-FR')}
@@ -221,6 +252,14 @@ export default function ProduitsVeterinaires() {
                       ) : (
                         <Text color="text.3">—</Text>
                       )}
+                    </Td>
+                    <Td display={{ base: "none", md: "table-cell" }}>
+                      <Badge fontSize="xs" colorScheme={p.cycle ? 'teal' : 'gray'}>
+                        {p.cycle ? `C#${p.cycle.numero_cycle}` : '—'}
+                      </Badge>
+                    </Td>
+                    <Td display={{ base: "none", lg: "table-cell" }}>
+                      <Text fontSize="xs" color="text.3">{creatorLabel(p.creator)}</Text>
                     </Td>
                     <Td>
                       <HStack spacing={1}>
@@ -249,7 +288,7 @@ export default function ProduitsVeterinaires() {
             <VStack spacing={4}>
               <Box w="100%">
                 <Text mb={1} fontSize="sm" color="text.2">Nom</Text>
-                <Input value={form.nom} onChange={(e) => setForm({ ...form, nom: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" />
+                <Input value={form.nom} borderRadius="md" onChange={(e) => setForm({ ...form, nom: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" />
               </Box>
               <SimpleGrid columns={2} w="100%" spacing={4}>
                 <Box>
@@ -268,22 +307,32 @@ export default function ProduitsVeterinaires() {
                 </Box>
                 <Box>
                   <Text mb={1} fontSize="sm" color="text.2">Unité</Text>
-                  <Input value={form.unite} onChange={(e) => setForm({ ...form, unite: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" />
+                  <Input value={form.unite} borderRadius="md" onChange={(e) => setForm({ ...form, unite: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" />
                 </Box>
               </SimpleGrid>
               <SimpleGrid columns={2} w="100%" spacing={4}>
                 <Box>
                   <Text mb={1} fontSize="sm" color="text.2">Quantité en stock</Text>
-                  <Input type="number" value={form.quantite_stock || ''} onChange={(e) => setForm({ ...form, quantite_stock: Number(e.target.value) })} bg="surface.2" borderColor="border.1" size="sm" min={0} />
+                  <Input type="number" borderRadius="md" value={form.quantite_stock || ''} onChange={(e) => setForm({ ...form, quantite_stock: Number(e.target.value) })} bg="surface.2" borderColor="border.1" size="sm" min={0} />
                 </Box>
                 <Box>
                   <Text mb={1} fontSize="sm" color="text.2">Seuil d'alerte</Text>
-                  <Input type="number" value={form.seuil_alerte || ''} onChange={(e) => setForm({ ...form, seuil_alerte: Number(e.target.value) })} bg="surface.2" borderColor="border.1" size="sm" min={0} />
+                  <Input type="number" borderRadius="md" value={form.seuil_alerte || ''} onChange={(e) => setForm({ ...form, seuil_alerte: Number(e.target.value) })} bg="surface.2" borderColor="border.1" size="sm" min={0} />
+                </Box>
+              </SimpleGrid>
+              <SimpleGrid columns={2} w="100%" spacing={4}>
+                <Box>
+                  <Text mb={1} fontSize="sm" color="text.2">Prix unitaire (KMF)</Text>
+                  <Input type="number" borderRadius="md" value={form.prix_unitaire || ''} onChange={(e) => setForm({ ...form, prix_unitaire: Number(e.target.value) })} bg="surface.2" borderColor="border.1" size="sm" min={0} />
+                </Box>
+                <Box>
+                  <Text mb={1} fontSize="sm" color="text.2">Fournisseur</Text>
+                  <Input borderRadius="md" value={form.fournisseur || ''} onChange={(e) => setForm({ ...form, fournisseur: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" placeholder="Nom du fournisseur" />
                 </Box>
               </SimpleGrid>
               <Box w="100%">
                 <Text mb={1} fontSize="sm" color="text.2">Date de péremption</Text>
-                <Input type="date" value={form.date_peremption || ''} onChange={(e) => setForm({ ...form, date_peremption: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" />
+                <Input type="date" borderRadius="md" value={form.date_peremption || ''} onChange={(e) => setForm({ ...form, date_peremption: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" />
               </Box>
             </VStack>
           </ModalBody>

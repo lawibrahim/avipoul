@@ -25,6 +25,9 @@ export class MouvementStock extends Model {
   @Column({ type: DataType.TEXT, allowNull: false })
   declare type_stock: string;
 
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare sous_type: string | null;
+
   @Column({ type: DataType.TEXT, allowNull: false })
   declare sens: string;
 
@@ -45,6 +48,9 @@ export class MouvementStock extends Model {
 
   @Column({ type: DataType.TEXT, allowNull: true })
   declare notes: string | null;
+
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare motif: string | null;
 
   @ForeignKey(() => User)
   @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
