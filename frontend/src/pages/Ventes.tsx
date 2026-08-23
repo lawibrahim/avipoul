@@ -50,6 +50,7 @@ import { responsiveText } from '../theme/designTokens';
 import { creatorLabel } from '../utils/creatorLabel';
 import { useAppToast } from '../components/AppToast';
 import { ConflitCell, ConflitRowDot, ConflitTr } from '../components/ConflitCell';
+import ScrollableMenuList from '../components/ScrollableMenuList';
 
 const MODE_PAIEMENT_LABELS: Record<string, string> = {
   especes: 'Espèces',
@@ -384,7 +385,7 @@ export default function Ventes() {
               ? `Cycle #${cycles.find(c => c.id === selectedCycle)?.numero_cycle} - ${new Date(cycles.find(c => c.id === selectedCycle)?.date_reception || '').toLocaleDateString('fr-FR')}`
               : 'Sélectionner un cycle'}
           </MenuButton>
-          <MenuList bg="surface.1" borderColor="border.1" maxH="300px" overflowY="auto">
+          <ScrollableMenuList bg="surface.1" borderColor="border.1" w={{ base: "100%", md: "400px" }}>
             {cycles.map((c) => (
               <MenuItem
                 key={c.id}
@@ -405,7 +406,7 @@ export default function Ventes() {
                 Cycle #{c.numero_cycle} - {new Date(c.date_reception).toLocaleDateString('fr-FR')}
               </MenuItem>
             ))}
-          </MenuList>
+          </ScrollableMenuList>
         </Menu>
       </Box>
 

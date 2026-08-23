@@ -58,12 +58,12 @@ export async function hydrateCache(role?: string): Promise<HydrationResult> {
       { table: 'clients', url: '/clients' },
       { table: 'parametrages', url: '/parametrages' },
       { table: 'alertes', url: '/alertes' },
+      { table: 'produitsVeterinaires', url: '/produits-veterinaires' },
     ];
 
     const genericUrls: string[] = [
       '/risques',
       '/risques/actifs',
-      '/produits-veterinaires',
       '/notifications',
       '/auth/profil',
     ];

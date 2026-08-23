@@ -6,7 +6,7 @@
 
 ### Système de Gestion Intégré — Exploitation Avicole de Poulets de Chair
 
-**Version 1.0.0** | Union des Comores
+**Version 2.0.1** | Union des Comores
 
 ---
 
@@ -54,7 +54,8 @@ Préparation → Démarrage → Croissance → Finition → Commercialisation �
 
 - Suivez en un coup d'œil vos indicateurs clés : **effectif vivant**, **mortalité cumulative**, **trésorerie**, **marge estimée**
 - Comparez vos cycles entre eux avec des graphiques
-- Consultez les alertes actives et les ventes impayées
+- Consultez les alertes actives
+- Badge d'alerte sur le menu pour les ventes impayées
 
 ### Gestion des cycles de production
 
@@ -78,13 +79,12 @@ Préparation → Démarrage → Croissance → Finition → Commercialisation �
 ### Gestion financière
 
 - Enregistrez les **dépenses** par catégorie : poussins, aliments, vétérinaire, infrastructure, imprévus
-- Suivez les **mouvements de trésorerie** : recettes, réinvestissements, dépôts, retraits
-- Calculs automatiques : **coût total**, **revenus**, **marge bénéficiaire**, **coût par poulet**
+- Calculs automatiques : **coût total**, **revenus**, **marge bénéficiaire**, **coût par poulet**, **seuil de rentabilité**
 
 ### Ventes et clients
 
 - Enregistrez les ventes avec **quantité**, **prix unitaire** et **catégorie de produit** (poulet vivant, abattu, entier, fermier, morceaux, ailes, cuisses)
-- Gérez votre **base de données clients** par type : ménage, restaurant, hôtel, boucher, revendeur
+- Gérez votre **base de données clients** par type : ménage, restaurant, hôtel, boucherie, revendeur
 - Mode de paiement actuel : **espèces** (d'autres moyens de paiement seront ajoutés prochainement)
 - Suivez l'état des paiements : payé, partiellement payé, impayé
 - Générez des **factures** individuelles ou groupées au format PDF
@@ -127,6 +127,7 @@ AVIPOUL propose trois profils d'accès :
 
 ## Interface simple et intuitive
 
+- **Application de bureau** développée avec Tauri (Windows)
 - **Navigation claire** avec un menu latéral organisé par domaine d'activité
 - **Mode sombre et mode clair** pour s'adapter à votre préférence
 - **Responsive** : fonctionne sur ordinateur, tablette et téléphone
@@ -137,10 +138,10 @@ AVIPOUL propose trois profils d'accès :
 ## Questions fréquentes
 
 **Puis-je utiliser AVIPOUL sur mon téléphone ?**
-Oui, l'application s'adapte à la taille de l'écran et peut être utilisée sur téléphone, tablette ou ordinateur.
+L'application est responsive et s'adapte à la taille de l'écran. Elle peut être utilisée sur ordinateur, tablette ou téléphone via un navigateur, ou en tant qu'application de bureau sur Windows.
 
 **Est-ce que je peux créer plusieurs cycles en même temps ?**
-Oui, vous pouvez avoir plusieurs cycles actifs ou clôturés. Chaque cycle est indépendant.
+Un seul cycle peut être actif à la fois. Vous devez clôturer le cycle en cours avant d'en créer un nouveau.
 
 **Comment fonctionnent les calculs automatiques ?**
 Dès que vous fermez un cycle, AVIPOUL recueille toutes les informations enregistrées (dépenses, ventes, mortalité) et calcule automatiquement votre bilan complet.
@@ -158,7 +159,7 @@ AVIPOUL vérifie automatiquement les niveaux de stock et vous envoie une alerte 
 - **Monnaie utilisée** : KMF (Franc comorien)
 - **Langue** : Français
 - **Développeur** : Dahlawi Ibrahim Salim
-- **Version** : 1.0.0
+- **Version** : 2.0.1
 - **Licence** : Tous droits réservés
 - **Documentation technique** : [GUIDE-TECHNIQUE.md](GUIDE-TECHNIQUE.md)
 

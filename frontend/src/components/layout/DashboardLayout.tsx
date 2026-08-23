@@ -268,7 +268,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
         bottom={0}
         right={0}
         thumbCrossSize={4}
-        thumbColor="accent.60"
+        thumbColor="accent.1"
       />
     </Box>
   );
@@ -669,7 +669,7 @@ export default function DashboardLayout() {
             bottom="0.5px"
             right={0}
             thumbCrossSize={4}
-            thumbColor="accent.60"
+            thumbColor="accent.1"
           />
         </Box>
       </Flex>

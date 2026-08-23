@@ -8,7 +8,8 @@ export type CacheTableName =  | 'cycles'
   | 'clients'
   | 'parametrages'
   | 'alertes'
-  | 'vaccinations';
+  | 'vaccinations'
+  | 'produitsVeterinaires';
 
 const PER_CYCLE_SUBRESOURCES = ['mortalites', 'stocks', 'depenses', 'ventes', 'vaccinations'];
 
@@ -45,7 +46,6 @@ function responseKeyOf(url: string): string {
 
 const GENERIC_READ = new Set([
   'risques',
-  'produits-veterinaires',
   'utilisateurs',
   'notifications',
   'recherche',
@@ -70,6 +70,7 @@ export function isCacheableUrl(url: string): boolean {
   if (first === 'parametrages') return true;
   if (first === 'alertes') return true;
   if (first === 'vaccinations') return !second || !third;
+  if (first === 'produits-veterinaires') return !second || (third !== 'utiliser');
   if (GENERIC_READ.has(first)) return !second || !third;
   if (first === 'remises') return second === 'mode' || second === 'type-client' || second === 'volume';
   if (first === 'validations') return second === 'a-valider';
@@ -121,6 +122,7 @@ export async function cacheResponse(url: string, data: unknown): Promise<void> {
     if (first === 'parametrages') return upsertMany('parametrages', rows);
     if (first === 'alertes' && !second) return upsertMany('alertes', rows);
     if (first === 'vaccinations') return upsertMany('vaccinations', rows);
+    if (first === 'produits-veterinaires') return upsertMany('produitsVeterinaires', rows);
 
     if (GENERIC_READ.has(first)) return storeResponse(url, data);
     if (first === 'remises') return storeResponse(url, data);
@@ -225,6 +227,11 @@ async function readFromCache(url: string): Promise<unknown | null> {
     return orderBy(await db.vaccinations.toArray(), 'date_prevue', true);
   }
 
+  if (first === 'produits-veterinaires') {
+    if (second && !third) return (await db.produitsVeterinaires.get(second)) || null;
+    return orderBy(await db.produitsVeterinaires.toArray(), 'nom', false);
+  }
+
   if (GENERIC_READ.has(first) || first === 'remises' || first === 'validations') {
     return readResponse(url);
   }
@@ -309,6 +316,7 @@ const ENTITY_TABLE: Record<string, CacheTableName | undefined> = {
   parametrages: 'parametrages',
   alertes: 'alertes',
   vaccinations: 'vaccinations',
+  'produits-veterinaires': 'produitsVeterinaires',
 };
 
 const CREATE_TABLE: Record<string, CacheTableName | undefined> = {
@@ -319,6 +327,7 @@ const CREATE_TABLE: Record<string, CacheTableName | undefined> = {
   ventes: 'ventes',
   clients: 'clients',
   vaccinations: 'vaccinations',
+  'produits-veterinaires': 'produitsVeterinaires',
 };
 
 export interface MutationInput {
@@ -469,7 +478,7 @@ export async function writeMutationToCache(m: MutationInput): Promise<CacheRecor
         }
         if (table === 'ventes') {
           await enrichVenteRecord(record);
-        } else if (table === 'mortalites' || table === 'mouvementsStock' || table === 'depenses') {
+        } else if (table === 'mortalites' || table === 'mouvementsStock' || table === 'depenses' || table === 'produitsVeterinaires') {
           enrichCreator(record);
         }
         await upsertMany(table, [record as CacheRecord]);
@@ -546,6 +555,27 @@ export async function writeMutationToCache(m: MutationInput): Promise<CacheRecor
       return merged as CacheRecord;
     }
 
+    if (first === 'produits-veterinaires' && second && third === 'utiliser' && method === 'POST') {
+      const existing = await db.produitsVeterinaires.get(second);
+      if (existing) {
+        const qty = asNumber(payload.quantite);
+        const newStock = asNumber(existing.quantite_stock) - qty;
+        const merged = { ...existing, quantite_stock: Math.max(0, newStock), updated_at: new Date().toISOString() };
+        await upsertMany('produitsVeterinaires', [merged]);
+        return merged;
+      }
+      return null;
+    }
+
+    if (first === 'vaccinations' && second && method === 'PUT' && payload.date_realisee && payload.produit_id && payload.quantite_utilisee) {
+      const produit = await db.produitsVeterinaires.get(String(payload.produit_id));
+      if (produit) {
+        const qty = asNumber(payload.quantite_utilisee);
+        const newStock = asNumber(produit.quantite_stock) - qty;
+        await upsertMany('produitsVeterinaires', [{ ...produit, quantite_stock: Math.max(0, newStock), updated_at: new Date().toISOString() }]);
+      }
+    }
+
     if (second) {
       const table = ENTITY_TABLE[first];
       const targetId = second === 'current' ? payloadId : second;
@@ -581,6 +611,7 @@ const TABLE_ENTITY: Record<CacheTableName, string> = {
   parametrages: 'parametrages',
   alertes: 'alertes',
   vaccinations: 'vaccinations',
+  produitsVeterinaires: 'produits-veterinaires',
 };
 
 /**

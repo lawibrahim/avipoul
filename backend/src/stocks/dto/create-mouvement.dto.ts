@@ -1,5 +1,6 @@
 import {
   IsDateString,
+  IsIn,
   IsNotEmpty,
   IsNumber,
   IsOptional,
@@ -7,6 +8,11 @@ import {
   IsString,
   IsUUID,
 } from 'class-validator';
+
+const SOUS_TYPES_VALIDES: Record<string, string[]> = {
+  aliment: ['demarrage', 'croissance', 'finition', 'ponte'],
+  litiere: ['copeaux_bois', 'paille', 'cosse_riz'],
+};
 
 export class CreateMouvementDto {
   @IsOptional()
@@ -19,10 +25,16 @@ export class CreateMouvementDto {
 
   @IsNotEmpty()
   @IsString()
+  @IsIn(['aliment', 'vaccin', 'litiere'])
   type_stock!: string;
+
+  @IsOptional()
+  @IsString()
+  sous_type?: string;
 
   @IsNotEmpty()
   @IsString()
+  @IsIn(['entree', 'sortie'])
   sens!: string;
 
   @IsNotEmpty()
@@ -50,4 +62,9 @@ export class CreateMouvementDto {
   @IsOptional()
   @IsString()
   notes?: string;
+
+  @IsOptional()
+  @IsString()
+  @IsIn(['transfert_cycle', 'peremption'])
+  motif?: string;
 }

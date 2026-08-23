@@ -48,6 +48,7 @@ const WRITABLE_FIRST = new Set([
   'vaccinations',
   'validations',
   'risques',
+  'produits-veterinaires',
 ]);
 
 function pathSegments(url: string): string[] {

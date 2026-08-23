@@ -35,6 +35,24 @@ export interface CreateCyclePayload {
   cout_achat_poussins: number;
 }
 
+export interface ResiduStock {
+  type_stock: string;
+  sous_type: string | null;
+  unite: string;
+  quantite: number;
+  produit_id?: string;
+  nom?: string | null;
+  date_peremption?: string | null;
+}
+
+export interface TransfertAutoResidu {
+  type_stock: string;
+  libelle: string;
+  quantite: number;
+  unite: string;
+  statut: 'transfere' | 'rejete_perime';
+}
+
 export interface VerificationCloture {
   cycle_id: string;
   numero_cycle: number;
@@ -42,6 +60,7 @@ export interface VerificationCloture {
   cloturable: boolean;
   en_attente: { code: string; label: string; count: number }[];
   recommandations: { code: string; label: string; count: number }[];
+  residus?: ResiduStock[];
   appareils_en_retard?: AppareilEnRetard[];
   effectif: {
     initial: number;
@@ -81,7 +100,12 @@ export const cyclesService = {
     api.get<Cycle>(`/cycles/${id}`).then((r) => r.data),
 
   create: (data: CreateCyclePayload) =>
-    api.post<Cycle>('/cycles', { id: generateUUID(), ...data }).then((r) => r.data),
+    api
+      .post<Cycle & { transferts?: TransfertAutoResidu[] }>('/cycles', {
+        id: generateUUID(),
+        ...data,
+      })
+      .then((r) => r.data),
 
   update: (id: string, data: Partial<CreateCyclePayload>) =>
     api.patch<Cycle>(`/cycles/${id}`, data).then((r) => r.data),

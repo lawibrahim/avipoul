@@ -43,8 +43,20 @@ export default function CreateCycle() {
     e.preventDefault();
     setLoading(true);
     try {
-      await cyclesService.create(form);
+      const res = await cyclesService.create(form);
       toast.success('Cycle créé avec succès');
+      const transferts = res.transferts ?? [];
+      if (transferts.length > 0) {
+        const details = [
+          ...transferts
+            .filter((t) => t.statut === 'transfere')
+            .map((t) => `${t.libelle} : ${t.quantite} ${t.unite}`),
+          ...transferts
+            .filter((t) => t.statut === 'rejete_perime')
+            .map((t) => `${t.libelle} rejeté (périmé)`),
+        ].join(' · ');
+        toast.info(`Résidus du cycle précédent associés : ${details}`);
+      }
       navigate('/cycles');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };

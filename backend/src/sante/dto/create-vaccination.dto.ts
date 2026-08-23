@@ -26,6 +26,9 @@ export class CreateVaccinationDto {
   date_realisee?: string;
 
   @IsOptional()
+  quantite_utilisee?: number;
+
+  @IsOptional()
   @IsBoolean()
   rappel?: boolean;
 

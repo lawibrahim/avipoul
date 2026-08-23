@@ -1,7 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { ProduitVeterinaire } from './produit-veterinaire.entity.js';
 import { CreateProduitVeterinaireDto } from './dto/create-produit-veterinaire.dto.js';
+import { User } from '../auth/user.entity.js';
+import { Cycle } from '../cycles/cycle.entity.js';
 
 @Injectable()
 export class ProduitsVeterinairesService {
@@ -10,9 +12,23 @@ export class ProduitsVeterinairesService {
     private readonly produitModel: typeof ProduitVeterinaire,
   ) {}
 
-  async findAll() {
-    const produits = await this.produitModel.findAll({ order: [['nom', 'ASC']] });
-    return produits.map((p) => p.toJSON());
+  async findAll(cycleId?: string) {
+    const where = cycleId ? { cycle_id: cycleId } : {};
+    return this.produitModel.findAll({
+      where,
+      include: [
+        {
+          model: User,
+          as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+        {
+          model: Cycle,
+          attributes: ['id', 'numero_cycle'],
+        },
+      ],
+      order: [['nom', 'ASC']],
+    });
   }
 
   async findOne(id: string) {
@@ -23,20 +39,36 @@ export class ProduitsVeterinairesService {
     return produit;
   }
 
-  async create(dto: CreateProduitVeterinaireDto) {
+  async create(dto: CreateProduitVeterinaireDto, userId?: string) {
     return this.produitModel.create({
       nom: dto.nom,
       type_produit: dto.type_produit,
       quantite_stock: dto.quantite_stock,
       unite: dto.unite || 'dose',
       seuil_alerte: dto.seuil_alerte ?? 0,
+      prix_unitaire: dto.prix_unitaire ?? 0,
       date_peremption: dto.date_peremption || null,
+      fournisseur: dto.fournisseur || '',
+      cycle_id: dto.cycle_id || null,
+      created_by: userId || null,
     });
   }
 
   async update(id: string, dto: Partial<CreateProduitVeterinaireDto>) {
     const produit = await this.findOne(id);
     await produit.update(dto);
+    return produit;
+  }
+
+  async utiliserStock(id: string, quantite: number) {
+    const produit = await this.findOne(id);
+    const stockActuel = Number(produit.quantite_stock);
+    if (quantite > stockActuel) {
+      throw new BadRequestException(
+        `Stock insuffisant pour "${produit.nom}". Disponible : ${stockActuel}, demandé : ${quantite}`,
+      );
+    }
+    await produit.update({ quantite_stock: stockActuel - quantite });
     return produit;
   }
 

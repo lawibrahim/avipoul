@@ -36,6 +36,9 @@ export class Vaccination extends Model {
   @Column({ type: DataType.DATEONLY, allowNull: true })
   declare date_realisee: string | null;
 
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare quantite_utilisee: number | null;
+
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: false })
   declare rappel: boolean;
 

@@ -4,9 +4,13 @@ import {
   Model,
   PrimaryKey,
   DataType,
+  BelongsTo,
+  ForeignKey,
   CreatedAt,
   UpdatedAt,
 } from 'sequelize-typescript';
+import { User } from '../auth/user.entity.js';
+import { Cycle } from '../cycles/cycle.entity.js';
 
 @Table({ tableName: 'produits_veterinaires', timestamps: true })
 export class ProduitVeterinaire extends Model {
@@ -25,7 +29,7 @@ export class ProduitVeterinaire extends Model {
   declare type_produit: string;
 
   @Column({
-    type: DataType.DECIMAL(12, 3),
+    type: DataType.INTEGER,
     allowNull: false,
     defaultValue: 0,
   })
@@ -35,7 +39,7 @@ export class ProduitVeterinaire extends Model {
   declare unite: string;
 
   @Column({
-    type: DataType.DECIMAL(12, 3),
+    type: DataType.INTEGER,
     allowNull: false,
     defaultValue: 0,
   })
@@ -43,6 +47,30 @@ export class ProduitVeterinaire extends Model {
 
   @Column({ type: DataType.DATEONLY, allowNull: true })
   declare date_peremption: string | null;
+
+  @Column({
+    type: DataType.INTEGER,
+    allowNull: false,
+    defaultValue: 0,
+  })
+  declare prix_unitaire: number;
+
+  @Column({ type: DataType.TEXT, allowNull: false, defaultValue: '' })
+  declare fournisseur: string;
+
+  @ForeignKey(() => User)
+  @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
+  declare created_by: string | null;
+
+  @BelongsTo(() => User, 'created_by')
+  creator!: User;
+
+  @ForeignKey(() => Cycle)
+  @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
+  declare cycle_id: string | null;
+
+  @BelongsTo(() => Cycle)
+  cycle!: Cycle;
 
   @CreatedAt
   @Column({ type: DataType.DATE, allowNull: false })
