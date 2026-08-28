@@ -1,4 +1,4 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Drawer,
   DrawerBody,
@@ -24,6 +24,7 @@ import {
   CardBody,
   useClipboard,
   Tooltip,
+  Divider
 } from '@chakra-ui/react';
 import { FiCopy, FiRefreshCw } from 'react-icons/fi';
 import ScrollBar from './Scrollbar';
@@ -105,6 +106,11 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
   const [pvrMargeType, setPvrMargeType] = useState<'pourcentage' | 'kmf'>('pourcentage');
   const [pvrMarge, setPvrMarge] = useState('');
 
+  // === Maths ===
+  const [mathExpr, setMathExpr] = useState('');
+  const [mathResult, setMathResult] = useState<string | null>(null);
+  const [mathHistory, setMathHistory] = useState<Array<{ expr: string; result: string }>>([]);
+
   const toNum = (v: string) => parseFloat(v) || 0;
 
   // --- Fonctions d'interpretation ---
@@ -174,6 +180,43 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
 
   const fmt = (v: number) => v.toLocaleString('fr-FR', { maximumFractionDigits: 2 });
 
+  // --- Maths ---
+  const safeEval = (expr: string): number | null => {
+    try {
+      const sanitized = expr.replace(/×/g, '*').replace(/÷/g, '/').replace(/[^-+*/().%\d\s]/g, '').replace(/\s+/g, '');
+      if (!sanitized) return null;
+      const result = Function(`"use strict"; return (${sanitized})`)();
+      if (typeof result !== 'number' || !isFinite(result)) return null;
+      return result;
+    } catch {
+      return null;
+    }
+  };
+
+  const handleMathCalc = () => {
+    const result = safeEval(mathExpr);
+    if (result !== null) {
+      const formatted = result.toLocaleString('fr-FR', { maximumFractionDigits: 10 });
+      setMathResult(formatted);
+      setMathHistory((prev) => [{ expr: mathExpr, result: formatted }, ...prev].slice(0, 20));
+    } else {
+      setMathResult('Erreur');
+    }
+  };
+
+  const handleMathButton = (val: string) => {
+    if (val === '=') {
+      handleMathCalc();
+    } else if (val === 'C') {
+      setMathExpr('');
+      setMathResult(null);
+    } else if (val === '⌫') {
+      setMathExpr((prev) => prev.slice(0, -1));
+    } else {
+      setMathExpr((prev) => prev + val);
+    }
+  };
+
   const handleReset = () => {
     setCoutTotal(''); setEffectifVivant(''); setPrixVente('');
     setQuantiteVendue(''); setMortalite(''); setEffectifInitial('');
@@ -187,6 +230,14 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
   };
 
   const tabPanelsRef = useRef<HTMLDivElement>(null);
+  const mathInputRef = useRef<HTMLInputElement>(null);
+  const [tabIndex, setTabIndex] = useState(0);
+
+  useEffect(() => {
+    if (tabIndex === 4 && isOpen) {
+      setTimeout(() => mathInputRef.current?.focus(), 100);
+    }
+  }, [tabIndex, isOpen]);
 
   return (
     <Drawer isOpen={isOpen} placement="right" onClose={onClose} size="md">
@@ -200,7 +251,7 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
         </DrawerHeader>
 
         <DrawerBody p={0} overflow="hidden">
-          <Tabs variant="enclosed" colorScheme="blue" size="sm" h="100%" display="flex" flexDirection="column">
+          <Tabs variant="enclosed" colorScheme="blue" size="sm" h="100%" display="flex" flexDirection="column" index={tabIndex} onChange={setTabIndex}>
             <TabList px={4} pt={3} flexShrink={0}>
               <Tab fontSize="xs" _selected={{ bg: 'surface.2', color: 'accent.1' }} color="text.3">
                 Rentabilité
@@ -213,6 +264,9 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
               </Tab>
               <Tab fontSize="xs" _selected={{ bg: 'surface.2', color: 'accent.1' }} color="text.3">
                 Prix de vente
+              </Tab>
+              <Tab fontSize="xs" _selected={{ bg: 'surface.2', color: 'accent.1' }} color="text.3">
+                Maths
               </Tab>
             </TabList>
 
@@ -453,6 +507,138 @@ export function DrawerCalculate({ isOpen, onClose }: DrawerCalculateProps) {
                   </Box>
 
                   <CopyButton text={`Prix de vente recommandé: ${fmt(prixVenteRecommande)} KMF`} />
+                </VStack>
+              </TabPanel>
+
+              {/* === ONGLET MATHS === */}
+              <TabPanel px={4} pt={4}>
+                <VStack spacing={4} align="stretch">
+                  <Box position="relative" minH="80px" bg="surface.2" borderRadius="md" border="1px solid" borderColor="border.1" p={4}>
+                    <Box position="absolute" top={2} left={4}>
+                      {!mathExpr && (
+                        <Box
+                          as="span"
+                          display="inline-block"
+                          w="1.5px"
+                          h="1.2em"
+                          bg="accent.1"
+                          verticalAlign="text-bottom"
+                          animation="blink 1s step-end infinite"
+                          sx={{ '@keyframes blink': { '0%, 100%': { opacity: 1 }, '50%': { opacity: 0 } } }}
+                        />
+                      )}
+                      <Text fontSize="lg" fontWeight="bold" color="text.1" fontFamily="Geist Mono, monospace" minH="28px">
+                        {mathExpr || ' '}
+                      </Text>
+                    </Box>
+
+                    <Divider my={3} borderColor="border.2" pt={1}/>
+
+                    <Box position="absolute" bottom={2} right={4} textAlign="right">
+                      {mathResult && (
+                        <>
+                          <Text fontSize="2xl" fontWeight="bold" color="accent.1" fontFamily="Geist Mono, monospace">
+                            {mathResult}
+                          </Text>
+                        </>
+                      )}
+                    </Box>
+
+                    <Input
+                      position="absolute"
+                      opacity={0}
+                      top={0}
+                      left={0}
+                      w="100%"
+                      h="100%"
+                      ref={mathInputRef}
+                      value={mathExpr}
+                      onChange={(e) => {
+                        const filtered = e.target.value.replace(/[^0-9+\-*/().%\s]/g, '');
+                        setMathExpr(filtered);
+                        setMathResult(null);
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === 'Enter') handleMathCalc();
+                        if (e.key === 'Backspace') setMathExpr((prev) => prev.slice(0, -1));
+                      }}
+                    />
+                  </Box>
+
+                  <SimpleGrid columns={4} spacing={2}>
+                    {['7', '8', '9', '÷'].map((b) => (
+                      <Button key={b} size="sm" bg="surface.2" color="text.1" borderColor="border.1" border="1px solid"
+                        _hover={{ bg: 'surface.3' }} onClick={() => handleMathButton(b)}
+                        fontFamily="Geist Mono, monospace" fontWeight="bold">
+                        {b}
+                      </Button>
+                    ))}
+                    {['4', '5', '6', '×'].map((b) => (
+                      <Button key={b} size="sm" bg="surface.2" color="text.1" borderColor="border.1" border="1px solid"
+                        _hover={{ bg: 'surface.3' }} onClick={() => handleMathButton(b)}
+                        fontFamily="Geist Mono, monospace" fontWeight="bold">
+                        {b}
+                      </Button>
+                    ))}
+                    {['1', '2', '3', '-'].map((b) => (
+                      <Button key={b} size="sm" bg="surface.2" color="text.1" borderColor="border.1" border="1px solid"
+                        _hover={{ bg: 'surface.3' }} onClick={() => handleMathButton(b)}
+                        fontFamily="Geist Mono, monospace" fontWeight="bold">
+                        {b}
+                      </Button>
+                    ))}
+                    {['0', '.', '+', '='].map((b) => (
+                      <Button key={b} size="sm"
+                        bg={b === '=' ? 'accent.1' : 'surface.2'}
+                        color={b === '=' ? 'gray.900' : 'text.1'}
+                        borderColor="border.1" border="1px solid"
+                        _hover={{ bg: b === '=' ? 'accent.2' : 'surface.3' }}
+                        onClick={() => handleMathButton(b)}
+                        fontFamily="Geist Mono, monospace" fontWeight="bold">
+                        {b}
+                      </Button>
+                    ))}
+                    <Button size="sm" bg="surface.2" color="text.1" borderColor="border.1" border="1px solid"
+                      _hover={{ bg: 'surface.3' }} onClick={() => handleMathButton('C')}
+                      fontFamily="Geist Mono, monospace" fontWeight="bold">
+                      C
+                    </Button>
+                    <Button size="sm" bg="surface.2" color="text.1" borderColor="border.1" border="1px solid"
+                      _hover={{ bg: 'surface.3' }} onClick={() => handleMathButton('(')}
+                      fontFamily="Geist Mono, monospace" fontWeight="bold">
+                      (
+                    </Button>
+                    <Button size="sm" bg="surface.2" color="text.1" borderColor="border.1" border="1px solid"
+                      _hover={{ bg: 'surface.3' }} onClick={() => handleMathButton(')')}
+                      fontFamily="Geist Mono, monospace" fontWeight="bold">
+                      )
+                    </Button>
+                    <Button size="sm" bg="surface.2" color="text.1" borderColor="border.1" border="1px solid"
+                      _hover={{ bg: 'surface.3' }} onClick={() => handleMathButton('⌫')}
+                      fontFamily="Geist Mono, monospace" fontWeight="bold">
+                      ⌫
+                    </Button>
+                  </SimpleGrid>
+
+                  {mathHistory.length > 0 && (
+                    <Box pt={2} borderTop="1px solid" borderColor="border.1">
+                      <HStack justify="space-between" mb={2}>
+                        <Text fontSize="xs" color="text.3">Historique</Text>
+                        <Button size="xs" variant="ghost" color="text.3" leftIcon={<FiRefreshCw />}
+                          onClick={() => setMathHistory([])}>
+                          Effacer
+                        </Button>
+                      </HStack>
+                      <VStack spacing={1} align="stretch">
+                        {mathHistory.map((h, i) => (
+                          <HStack key={i} justify="space-between" fontSize="xs">
+                            <Text color="text.3" fontFamily="Geist Mono, monospace">{h.expr}</Text>
+                            <Text color="text.1" fontWeight="bold" fontFamily="Geist Mono, monospace">= {h.result}</Text>
+                          </HStack>
+                        ))}
+                      </VStack>
+                    </Box>
+                  )}
                 </VStack>
               </TabPanel>
               </TabPanels>

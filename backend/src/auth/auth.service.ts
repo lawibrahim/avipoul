@@ -11,6 +11,7 @@ import bcrypt from 'bcryptjs';
 import { User } from './user.entity.js';
 import { RegisterDto } from './dto/register.dto.js';
 import { LoginDto } from './dto/login.dto.js';
+import { AppLogger } from '../logger/logger.service.js';
 
 @Injectable()
 export class AuthService {
@@ -39,6 +40,8 @@ export class AuthService {
       role: dto.role || 'admin',
     });
 
+    AppLogger.auth('Utilisateur créé', { email: user.email, role: user.role, userId: user.id });
+
     const token = this.signToken(user);
     return {
       token,
@@ -55,35 +58,53 @@ export class AuthService {
   }
 
   async login(dto: LoginDto) {
-    const user = await this.userModel.findOne({
-      where: { email: dto.email },
-    });
-    if (!user) {
-      throw new UnauthorizedException('Email ou mot de passe incorrect');
-    }
+    try {
+      AppLogger.auth('Tentative de connexion', { email: dto.email });
 
-    const valid = await bcrypt.compare(dto.mot_de_passe, user.password_hash);
-    if (!valid) {
-      throw new UnauthorizedException('Email ou mot de passe incorrect');
-    }
+      const user = await this.userModel.findOne({
+        where: { email: dto.email },
+      });
+      if (!user) {
+        AppLogger.auth('Échec connexion — utilisateur introuvable', { email: dto.email });
+        throw new UnauthorizedException('Email ou mot de passe incorrect');
+      }
 
-    if (!user.actif) {
-      throw new UnauthorizedException('Compte désactivé');
-    }
+      AppLogger.auth('Utilisateur trouvé', { email: user.email, userId: user.id, actif: user.actif, role: user.role });
 
-    const token = this.signToken(user);
-    return {
-      token,
-      utilisateur: {
-        id: user.id,
-        nom: user.nom,
-        prenom: user.prenom,
-        email: user.email,
-        telephone: user.telephone,
-        adresse: user.adresse,
-        role: user.role,
-      },
-    };
+      if (!user.actif) {
+        AppLogger.auth('Échec connexion — compte désactivé', { email: dto.email, userId: user.id });
+        throw new UnauthorizedException('Compte désactivé');
+      }
+
+      AppLogger.auth('Comparaison mot de passe', { email: dto.email, hashLength: user.password_hash?.length, hashPrefix: user.password_hash?.substring(0, 7), dtoPasswordLength: dto.mot_de_passe?.length });
+      const valid = await bcrypt.compare(dto.mot_de_passe, user.password_hash);
+      AppLogger.auth('Résultat comparaison', { email: dto.email, valid });
+
+      if (!valid) {
+        AppLogger.auth('Échec connexion — mot de passe incorrect', { email: dto.email, userId: user.id });
+        throw new UnauthorizedException('Email ou mot de passe incorrect');
+      }
+
+      AppLogger.auth('Connexion réussie', { email: user.email, userId: user.id, role: user.role });
+
+      const token = this.signToken(user);
+      return {
+        token,
+        utilisateur: {
+          id: user.id,
+          nom: user.nom,
+          prenom: user.prenom,
+          email: user.email,
+          telephone: user.telephone,
+          adresse: user.adresse,
+          role: user.role,
+        },
+      };
+    } catch (err) {
+      if (err instanceof UnauthorizedException) throw err;
+      AppLogger.error('Erreur inattendue lors de la connexion', (err as Error).stack, 'AuthService');
+      throw err;
+    }
   }
 
   async getProfile(userId: string) {
@@ -150,6 +171,8 @@ export class AuthService {
   }
 
   async changePassword(userId: string, currentPassword: string, newPassword: string) {
+    AppLogger.auth('Tentative de changement de mot de passe', { userId });
+
     const user = await this.userModel.findByPk(userId);
     if (!user) {
       throw new NotFoundException('Utilisateur non trouvé');
@@ -157,11 +180,20 @@ export class AuthService {
 
     const valid = await bcrypt.compare(currentPassword, user.password_hash);
     if (!valid) {
+      AppLogger.auth('Échec changement mdp — ancien mot de passe incorrect', { userId, email: user.email });
       throw new UnauthorizedException('Mot de passe actuel incorrect');
     }
 
     const hash = await bcrypt.hash(newPassword, 10);
     await user.update({ password_hash: hash });
+
+    const refreshed = await this.userModel.findByPk(userId);
+    const recheck = await bcrypt.compare(newPassword, refreshed?.password_hash || '');
+    if (!recheck) {
+      AppLogger.error('Vérification post-update changement mdp échouée', undefined, 'AuthService');
+    }
+
+    AppLogger.auth('Mot de passe modifié avec succès', { userId, email: user.email });
 
     return { message: 'Mot de passe modifié avec succès' };
   }
@@ -171,7 +203,9 @@ export class AuthService {
     if (!user) {
       throw new NotFoundException(`Utilisateur #${id} non trouvé`);
     }
-    await user.update({ actif: !user.actif });
+    const newActif = !user.actif;
+    await user.update({ actif: newActif });
+    AppLogger.auth(`Compte ${newActif ? 'activé' : 'désactivé'}`, { userId: id, email: user.email, actif: newActif });
     return {
       id: user.id,
       nom: user.nom,
@@ -189,7 +223,9 @@ export class AuthService {
     if (!user) {
       throw new NotFoundException(`Utilisateur #${id} non trouvé`);
     }
+    const email = user.email;
     await user.destroy();
+    AppLogger.auth('Utilisateur supprimé', { userId: id, email });
     return { message: 'Utilisateur supprimé' };
   }
 

@@ -71,6 +71,7 @@ export default function ProduitsVeterinaires() {
     fournisseur: '',
     date_peremption: '',
   });
+  const [fournisseurErreur, setFournisseurErreur] = useState(false);
 
   useEffect(() => {
     cyclesService.getAll()
@@ -91,6 +92,7 @@ export default function ProduitsVeterinaires() {
   const openCreate = () => {
     setEditingId(null);
     setForm({ nom: '', type_produit: 'vaccin', quantite_stock: 0, unite: 'dose', seuil_alerte: 0, prix_unitaire: 0, fournisseur: '', date_peremption: '' });
+    setFournisseurErreur(false);
     onOpen();
   };
 
@@ -106,10 +108,15 @@ export default function ProduitsVeterinaires() {
       fournisseur: p.fournisseur || '',
       date_peremption: p.date_peremption || '',
     });
+    setFournisseurErreur(false);
     onOpen();
   };
 
   const handleSave = async () => {
+    if (!form.nom || !form.fournisseur?.trim()) {
+      setFournisseurErreur(!form.fournisseur?.trim());
+      return;
+    }
     setSubmitting(true);
     try {
       if (editingId) {
@@ -254,9 +261,16 @@ export default function ProduitsVeterinaires() {
                       )}
                     </Td>
                     <Td display={{ base: "none", md: "table-cell" }}>
-                      <Badge fontSize="xs" colorScheme={p.cycle ? 'teal' : 'gray'}>
-                        {p.cycle ? `C#${p.cycle.numero_cycle}` : '—'}
-                      </Badge>
+                      {(() => {
+                        const cycleAchat = p.cycle_achat ?? p.cycle;
+                        return cycleAchat ? (
+                          <Badge fontSize="xs" colorScheme="teal">
+                            C#{cycleAchat.numero_cycle}
+                          </Badge>
+                        ) : (
+                          <Badge fontSize="xs" colorScheme="gray">—</Badge>
+                        );
+                      })()}
                     </Td>
                     <Td display={{ base: "none", lg: "table-cell" }}>
                       <Text fontSize="xs" color="text.3">{creatorLabel(p.creator)}</Text>
@@ -326,8 +340,18 @@ export default function ProduitsVeterinaires() {
                   <Input type="number" borderRadius="md" value={form.prix_unitaire || ''} onChange={(e) => setForm({ ...form, prix_unitaire: Number(e.target.value) })} bg="surface.2" borderColor="border.1" size="sm" min={0} />
                 </Box>
                 <Box>
-                  <Text mb={1} fontSize="sm" color="text.2">Fournisseur</Text>
-                  <Input borderRadius="md" value={form.fournisseur || ''} onChange={(e) => setForm({ ...form, fournisseur: e.target.value })} bg="surface.2" borderColor="border.1" size="sm" placeholder="Nom du fournisseur" />
+                  <Text mb={1} fontSize="sm" color="text.2">Fournisseur <span style={{ color: 'red' }}>*</span></Text>
+                  <Input
+                    borderRadius="md"
+                    value={form.fournisseur || ''}
+                    onChange={(e) => { setForm({ ...form, fournisseur: e.target.value }); setFournisseurErreur(false); }}
+                    bg="surface.2"
+                    borderColor={fournisseurErreur ? 'danger.1' : 'border.1'}
+                    size="sm"
+                    placeholder="Nom du fournisseur"
+                    isInvalid={fournisseurErreur}
+                  />
+                  {fournisseurErreur && <Text fontSize="xs" color="danger.1" mt={1}>Le fournisseur est obligatoire.</Text>}
                 </Box>
               </SimpleGrid>
               <Box w="100%">
@@ -338,7 +362,7 @@ export default function ProduitsVeterinaires() {
           </ModalBody>
           <ModalFooter>
             <Button fontSize="sm" size="sm" variant="outline" color="text.2" mr={3} onClick={onClose}>Annuler</Button>
-            <Button fontSize="sm" size="sm" bg="accent.1" color="gray.900" _hover={{ bg: 'accent.2' }} fontWeight="bold" onClick={handleSave} isLoading={submitting} isDisabled={!form.nom}>{editingId ? 'Modifier' : 'Créer'}</Button>
+            <Button fontSize="sm" size="sm" bg="accent.1" color="gray.900" _hover={{ bg: 'accent.2' }} fontWeight="bold" onClick={handleSave} isLoading={submitting} isDisabled={!form.nom || !form.fournisseur?.trim()}>{editingId ? 'Modifier' : 'Créer'}</Button>
           </ModalFooter>
         </ModalContent>
       </Modal>

@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   Inject,
   Param,
@@ -16,6 +17,7 @@ import { Roles } from '../auth/roles.decorator.js';
 import { CyclesService } from './cycles.service.js';
 import { CreateCycleDto } from './dto/create-cycle.dto.js';
 import { UpdateCycleDto, UpdatePhaseDto } from './dto/update-cycle.dto.js';
+import { CreatePeseeDto } from '../weighings/dto/create-pesee.dto.js';
 
 @Controller('cycles')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -40,6 +42,11 @@ export class CyclesController {
   @Get(':id/finances')
   getFinances(@Param('id') id: string) {
     return this.cyclesService.getFinances(id);
+  }
+
+  @Get(':id/performance')
+  getPerformance(@Param('id') id: string) {
+    return this.cyclesService.getPerformance(id);
   }
 
   @Roles('admin', 'comptable')
@@ -84,5 +91,28 @@ export class CyclesController {
   @Post(':id/cloture')
   cloturer(@Param('id') id: string) {
     return this.cyclesService.cloturer(id);
+  }
+
+  @Get(':id/pesees')
+  getPesees(@Param('id') id: string) {
+    return this.cyclesService.getPesees(id);
+  }
+
+  @Roles('admin', 'comptable')
+  @Post(':id/pesees')
+  savePesee(
+    @Param('id') id: string,
+    @Body() dto: CreatePeseeDto,
+  ) {
+    return this.cyclesService.savePesee(id, dto);
+  }
+
+  @Roles('admin', 'comptable')
+  @Delete(':id/pesees/:semaine')
+  deletePesee(
+    @Param('id') id: string,
+    @Param('semaine') semaine: string,
+  ) {
+    return this.cyclesService.deletePesee(id, parseInt(semaine, 10));
   }
 }

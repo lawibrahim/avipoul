@@ -23,8 +23,6 @@ import { cyclesService, Cycle } from '../services/cycles.service';
 import { useAuth } from '../contexts/AuthContext';
 import { UserAvatar } from '../utils/Avatars';
 import { responsiveText } from '../theme/designTokens';
-import { ConflitCell, ConflitRowDot } from '../components/ConflitCell';
-
 const PHASE_LABELS: Record<string, string> = {
   preparation: 'Préparation',
   demarrage: 'Démarrage',
@@ -131,7 +129,6 @@ export default function Cycles() {
                 <VStack align="stretch" spacing={3}>
                   <HStack justify="space-between">
                     <Text fontWeight="bold" color="text.1" fontSize={responsiveText.md}>
-                      <ConflitRowDot entity="cycles" recordId={cycle.id} />
                       {cycle.numero_cycle}
                     </Text>
                     <Badge
@@ -150,15 +147,11 @@ export default function Cycles() {
                     )}
                     <VStack align="start" spacing={0}>
                       <Text fontSize={responsiveText.xs} color="text.3">
-                        <ConflitCell entity="cycles" recordId={cycle.id} field="date_reception">
-                          {new Date(cycle.date_reception).toLocaleDateString('fr-FR')}
-                        </ConflitCell>
+                        {new Date(cycle.date_reception).toLocaleDateString('fr-FR')}
                       </Text>
                       <Text fontSize={responsiveText.xs} color="text.3">
                         Effectif:{' '}
-                        <ConflitCell entity="cycles" recordId={cycle.id} field="effectif_initial">
-                          {cycle.effectif_initial}
-                        </ConflitCell>
+                        {cycle.effectif_initial}
                       </Text>
                     </VStack>
                   </HStack>

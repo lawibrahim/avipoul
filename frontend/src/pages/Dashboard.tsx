@@ -108,9 +108,10 @@ export default function Dashboard() {
 
   const loadData = useCallback(async () => {
     try {
-      const [allCycles, alertesData] = await Promise.all([
+      const [allCycles, alertesData, allProduits] = await Promise.all([
         cyclesService.getAll(),
         alertesService.getNonResolues(),
+        produitsService.getAll().catch(() => [] as ProduitVeterinaire[]),
       ]);
       setCycles(allCycles);
       setAlertes(alertesData);
@@ -130,27 +131,30 @@ export default function Dashboard() {
               depensesService.getByCycle(cy.id),
               stocksService.getByCycle(cy.id),
               vaccinationsService.getByCycle(cy.id),
-              produitsService.getAll(cy.id),
             ])
           )
         );
-        const [m, v, d, st, vac, pv] = results.reduce(
-          (acc, [m, v, d, st, vac, pv]) => [
+        const [m, v, d, st, vac] = results.reduce(
+          (acc, [m, v, d, st, vac]) => [
             [...acc[0], ...m],
             [...acc[1], ...v],
             [...acc[2], ...d],
             [...acc[3], ...st],
             [...acc[4], ...vac],
-            [...acc[5], ...pv],
           ],
-          [[], [], [], [], [], []] as [Mortalite[], Vente[], Depense[], Stock[], Vaccination[], ProduitVeterinaire[]]
+          [[], [], [], [], []] as [Mortalite[], Vente[], Depense[], Stock[], Vaccination[]]
         );
         setMortalites(m);
         setVentes(v);
         setDepenses(d);
         setStocks(st);
         setVaccinations(vac);
-        setProduitsVet(pv);
+        // Dépenses vaccins = produits ACHETÉS durant les cycles en cours
+        // (cycle_achat_id), pas ceux rattachés après transfert des résidus.
+        const enCoursIds = new Set(enCoursCycles.map((cy) => cy.id));
+        setProduitsVet(
+          allProduits.filter((p) => enCoursIds.has(p.cycle_achat_id ?? p.cycle_id ?? ''))
+        );
       }
     } catch {
       toast.error('Erreur lors du chargement des données');
@@ -199,10 +203,12 @@ export default function Dashboard() {
     (sum, p) => sum + Number(p.prix_unitaire || 0) * Number(p.quantite_stock || 0), 0
   );
   const totalDepensesAvecStock = totalDepensesCycle + totalStockEntrees + totalDepensesVaccins;
-  const tresorerie = totalVentesCycle - totalDepensesAvecStock;
-  const margeEstimee = totalVentesCycle - (totalDepensesAvecStock + (currentCycle
+  const totalDepenses = totalDepensesAvecStock + (currentCycle
     ? Number(currentCycle.cout_achat_poussins) * currentCycle.effectif_initial
-    : 0));
+    : 0);
+  const tresorerie = totalVentesCycle - totalDepensesAvecStock;
+  const margeEstimee = totalVentesCycle - totalDepenses;
+  const pourcentageMarge = totalDepenses > 0 ? (margeEstimee / totalDepenses) * 100 : 0;
 
   const chartData = useMemo(() => {
     return [...filteredClosedCycles].slice(0, 10).reverse().map((c) => ({
@@ -412,9 +418,16 @@ export default function Dashboard() {
               <Card bg="surface.1" borderColor={margeEstimee >= 0 ? 'border.1' : 'danger.1'} borderWidth="1px">
                 <CardBody py={3} px={4}>
                   <Text fontSize={{ base: "ms", md: "xs" }} color="text.3">Marge estimée</Text>
-                  <Text fontSize="2xl" fontWeight="bold" color={margeEstimee >= 0 ? 'success.1' : 'danger.1'}>
-                    {margeEstimee >= 0 ? '+' : ''}{Math.round(margeEstimee).toLocaleString('fr-FR')} KMF
-                  </Text>
+                  <HStack spacing={3} align="baseline">
+                    <Text fontSize="2xl" fontWeight="bold" color={margeEstimee >= 0 ? 'success.1' : 'danger.1'}>
+                      {margeEstimee >= 0 ? '+' : ''}{Math.round(margeEstimee).toLocaleString('fr-FR')} KMF
+                    </Text>
+                    {pourcentageMarge !== 0 && (
+                      <Text fontSize="lg" fontWeight="bold" color={pourcentageMarge > 0 ? 'success.1' : 'danger.1'}>
+                        ({pourcentageMarge > 0 ? '+' : ''}{pourcentageMarge.toFixed(1)} %)
+                      </Text>
+                    )}
+                  </HStack>
                 </CardBody>
               </Card>
             </SimpleGrid>

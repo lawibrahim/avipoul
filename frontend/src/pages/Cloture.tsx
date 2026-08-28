@@ -9,6 +9,7 @@ import {
   Heading,
   HStack,
   Icon,
+  Input,
   SimpleGrid,
   Text,
   VStack,
@@ -101,6 +102,8 @@ export default function Cloture() {
   const [summary, setSummary] = useState<VerificationCloture | null>(null);
   const [loading, setLoading] = useState(true);
   const [cloturing, setCloturing] = useState(false);
+  const [poidsFinalInput, setPoidsFinalInput] = useState('');
+  const [poidsSaving, setPoidsSaving] = useState(false);
 
   const toast = useAppToast();
   const toastStatutAfficheRef = useRef(false);
@@ -108,8 +111,14 @@ export default function Cloture() {
   const loadData = useCallback(async () => {
     if (!id) return;
     try {
-      const s = await cyclesService.verificationCloture(id);
+      const [s, cycle] = await Promise.all([
+        cyclesService.verificationCloture(id),
+        cyclesService.getById(id).catch(() => null),
+      ]);
       setSummary(s);
+      if (cycle?.poids_moyen_final_kg != null) {
+        setPoidsFinalInput(String(cycle.poids_moyen_final_kg));
+      }
       if (toastStatutAfficheRef.current) return;
       if (s.statut === 'cloture') {
         toastStatutAfficheRef.current = true;
@@ -127,6 +136,23 @@ export default function Cloture() {
 
   useEffect(() => { loadData(); }, [loadData]);
 
+  const handleSavePoidsFinal = async () => {
+    if (!id) return;
+    setPoidsSaving(true);
+    try {
+      const poids = Number(poidsFinalInput);
+      await cyclesService.update(id, {
+        poids_moyen_final_kg: poidsFinalInput !== '' && poids > 0 ? poids : null,
+        poids_final_source: poidsFinalInput !== '' && poids > 0 ? 'pesee' : null,
+      });
+      toast.success('Poids moyen final enregistré');
+    } catch {
+      toast.error('Erreur lors de l\'enregistrement du poids');
+    } finally {
+      setPoidsSaving(false);
+    }
+  };
+
   const handleCloture = async () => {
     if (!id) return;
     if (!isOnline) {
@@ -139,7 +165,7 @@ export default function Cloture() {
     try {
       await cyclesService.cloture(id);
       toast.success('Cycle clôturé avec succès');
-      navigate('/bilans');
+      navigate('/rapports');
     } catch (err) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || 'Erreur lors de la clôture du cycle');
@@ -161,8 +187,8 @@ export default function Cloture() {
         <Text color="text.2" fontSize={responsiveText.sm}>
           Cette action est réservée à l'administrateur.
         </Text>
-        <Button size="sm" variant="ghost" color="text.2" onClick={() => goTo('/bilans')}>
-          Retour aux bilans
+        <Button size="sm" variant="ghost" color="text.2" onClick={() => goTo('/rapports')}>
+          Retour aux rapports
         </Button>
       </VStack>
     );
@@ -172,8 +198,8 @@ export default function Cloture() {
     return (
       <VStack spacing={4} align="center" py={16}>
         <Text color="text.2" fontSize={responsiveText.sm}>Cycle introuvable.</Text>
-        <Button size="sm" variant="ghost" color="text.2" onClick={() => goTo('/bilans')}>
-          Retour aux bilans
+        <Button size="sm" variant="ghost" color="text.2" onClick={() => goTo('/rapports')}>
+          Retour aux rapports
         </Button>
       </VStack>
     );
@@ -365,6 +391,45 @@ export default function Cloture() {
                 );
               })}
             </VStack>
+          </CardBody>
+        </Card>
+      )}
+
+      {summary.statut === 'en_cours' && (
+        <Card bg="surface.1" borderColor="border.1" borderWidth="1px">
+          <CardBody>
+            <Heading size="sm" color="text.1" mb={1}>
+              Poids moyen final du lot (kg)
+            </Heading>
+            <Text fontSize={responsiveText.sm} color="text.3" mb={3}>
+              Facultatif mais recommandé : saisissez le poids moyen mesuré lors de la pesée finale. Il permet de calculer l&apos;indice de consommation du cycle.
+            </Text>
+            <HStack spacing={2}>
+              <Input
+                type="number"
+                value={poidsFinalInput}
+                onChange={(e) => setPoidsFinalInput(e.target.value)}
+                bg="surface.2"
+                borderColor="border.1"
+                borderRadius="md"
+                size="sm"
+                placeholder="Ex : 1,72"
+                step="0.001"
+                min={0}
+                maxW={{ base: '100%', md: '220px' }}
+              />
+              <Button
+                size="sm"
+                variant="outline"
+                borderColor="border.1"
+                color="text.2"
+                onClick={handleSavePoidsFinal}
+                isLoading={poidsSaving}
+                flexShrink={0}
+              >
+                Enregistrer
+              </Button>
+            </HStack>
           </CardBody>
         </Card>
       )}

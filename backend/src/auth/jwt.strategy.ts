@@ -3,6 +3,7 @@ import { PassportStrategy } from '@nestjs/passport';
 import { ExtractJwt, Strategy } from 'passport-jwt';
 import { InjectModel } from '@nestjs/sequelize';
 import { User } from './user.entity.js';
+import { AppLogger } from '../logger/logger.service.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {
@@ -19,7 +20,12 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
 
   async validate(payload: { sub: string; email: string }) {
     const user = await this.userModel.findByPk(payload.sub);
-    if (!user || !user.actif) {
+    if (!user) {
+      AppLogger.auth('JWT — utilisateur introuvable', { userId: payload.sub, email: payload.email });
+      throw new UnauthorizedException('Utilisateur non trouvé ou inactif');
+    }
+    if (!user.actif) {
+      AppLogger.auth('JWT — compte inactif', { userId: payload.sub, email: user.email });
       throw new UnauthorizedException('Utilisateur non trouvé ou inactif');
     }
     return { id: user.id, nom: user.nom, email: user.email, role: user.role };

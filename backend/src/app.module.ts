@@ -2,6 +2,7 @@ import { Module } from '@nestjs/common';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
+import { LoggerModule } from './logger/logger.module.js';
 import { User } from './auth/user.entity.js';
 import { Cycle } from './cycles/cycle.entity.js';
 import { MouvementStock } from './stocks/mouvement-stock.entity.js';
@@ -38,14 +39,17 @@ import { SyncModule } from './sync/sync.module.js';
 import { Device } from './sync/device.entity.js';
 import { Conflit } from './conflits/conflit.entity.js';
 import { ConflitsModule } from './conflits/conflits.module.js';
+import { PeseeHebdo } from './weighings/pesee-hebdo.entity.js';
+import { WeighingsModule } from './weighings/weighings.module.js';
 
 @Module({
   imports: [
+    LoggerModule,
     SequelizeModule.forRoot({
       uri: process.env.DATABASE_URL,
       dialect: 'postgres',
       logging: false,
-      models: [User, Cycle, MouvementStock, ProduitVeterinaire, Mortalite, Vaccination, Parametrage, Depense, Vente, Client, Alerte, Risque, RemiseConfiguration, Device, Conflit],
+      models: [User, Cycle, MouvementStock, ProduitVeterinaire, Mortalite, Vaccination, Parametrage, Depense, Vente, Client, Alerte, Risque, RemiseConfiguration, Device, Conflit, PeseeHebdo],
       synchronize: false,
     }),
     AuthModule,
@@ -69,6 +73,7 @@ import { ConflitsModule } from './conflits/conflits.module.js';
     RechercheModule,
     SyncModule,
     ConflitsModule,
+    WeighingsModule,
   ],
   controllers: [AppController],
   providers: [AppService],

@@ -14,6 +14,19 @@ export class VaccinationsService {
     private readonly produitModel: typeof ProduitVeterinaire,
   ) {}
 
+  async findAll() {
+    return this.vaccinationModel.findAll({
+      include: [
+        {
+          model: User,
+          as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+      ],
+      order: [['date_prevue', 'ASC']],
+    });
+  }
+
   async findByCycle(cycleId: string) {
     return this.vaccinationModel.findAll({
       where: { cycle_id: cycleId },

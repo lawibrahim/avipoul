@@ -72,6 +72,13 @@ export class ProduitVeterinaire extends Model {
   @BelongsTo(() => Cycle)
   cycle!: Cycle;
 
+  @ForeignKey(() => Cycle)
+  @Column({ type: DataType.UUID, allowNull: true, onDelete: 'SET NULL' })
+  declare cycle_achat_id: string | null;
+
+  @BelongsTo(() => Cycle, 'cycle_achat_id')
+  cycle_achat!: Cycle;
+
   @CreatedAt
   @Column({ type: DataType.DATE, allowNull: false })
   declare created_at: Date;

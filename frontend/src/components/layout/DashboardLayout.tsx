@@ -30,6 +30,7 @@ import {
   FiFileText,
   FiSearch,
   FiBell,
+  FiCalendar,
   FiSun,
   FiSidebar,
   FiMoon,
@@ -43,6 +44,7 @@ import { Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useThemeMode } from '../../theme/ThemeMode';
 import { useAuth } from '../../contexts/AuthContext';
 import { DrawerCalculate } from '../../utils/DrawerCalculate';
+import { DrawerCalendar } from '../../utils/DrawerCalendar';
 import { DrawerNotifications } from '../../utils/DrawerNotifications';
 import { UserAvatar } from '../../utils/Avatars';
 import ScrollBar from '../../utils/Scrollbar';
@@ -187,7 +189,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
       items: [
         { icon: <FiCheckCircle />, label: 'À valider', path: '/a-valider', roles: ['admin', 'comptable'] },
         { icon: <FiAlertTriangle />, label: 'Risques', path: '/risques', roles: ['admin', 'employe'] },
-        { icon: <FiFileText />, label: 'Bilans', path: '/bilans', roles: ['admin', 'comptable'] },
+        { icon: <FiFileText />, label: 'Rapports', path: '/rapports', roles: ['admin', 'comptable'] },
       ],
     },
   ];
@@ -328,7 +330,7 @@ function SidebarUser() {
   );
 }
 
-function Navbar({ onCalculatorOpen, onMobileMenuOpen, isMobileSidebarOpen }: { onCalculatorOpen: () => void; onMobileMenuOpen: () => void; isMobileSidebarOpen: boolean }) {
+function Navbar({ onCalculatorOpen, onCalendarOpen, onMobileMenuOpen, isMobileSidebarOpen }: { onCalculatorOpen: () => void; onCalendarOpen: () => void; onMobileMenuOpen: () => void; isMobileSidebarOpen: boolean }) {
   const { colorMode, toggleThemeMode } = useThemeMode();
   const { user, logout } = useAuth();
   const navigate = useNavigate();
@@ -463,6 +465,18 @@ function Navbar({ onCalculatorOpen, onMobileMenuOpen, isMobileSidebarOpen }: { o
             )}
           </Box>
         </Tooltip>
+        <Tooltip label="Calendrier de suivi" placement="bottom">
+          <Box position="relative" display={{ base: 'none', lg: 'flex' }}>
+            <IconButton
+              aria-label="Calendrier de suivi"
+              icon={<FiCalendar size={18} />}
+              size="sm"
+              variant="ghost"
+              color="text.2"
+              onClick={onCalendarOpen}
+            />
+          </Box>
+        </Tooltip>
         <Tooltip label="Calculatrice" placement="bottom">
           <Box position="relative" display={{ base: 'none', lg: 'flex' }}>
             <IconButton
@@ -516,6 +530,28 @@ function Navbar({ onCalculatorOpen, onMobileMenuOpen, isMobileSidebarOpen }: { o
               <MenuItem
                 bg="transparent"
                 _hover={{ bg: 'surface.2' }}
+                icon={<FiCalendar />}
+                onClick={onCalendarOpen}
+                display={{ base: 'flex', lg: 'none' }}
+                fontSize={{ base: "md", md: "sm" }}
+              >
+                Calendrier
+              </MenuItem>
+
+              <MenuItem
+                bg="transparent"
+                _hover={{ bg: 'surface.2' }}
+                icon={<MdOutlineCalculate />}
+                onClick={onCalculatorOpen}
+                display={{ base: 'flex', lg: 'none' }}
+                fontSize={{ base: "md", md: "sm" }}
+              >
+                Calculatrice
+              </MenuItem>
+
+              <MenuItem
+                bg="transparent"
+                _hover={{ bg: 'surface.2' }}
                 icon={<FiLogOut />}
                 color="danger.1"
                 onClick={() => setShowLogoutConfirm(true)}
@@ -556,6 +592,7 @@ function Navbar({ onCalculatorOpen, onMobileMenuOpen, isMobileSidebarOpen }: { o
 
 export default function DashboardLayout() {
   const [showCalculator, setShowCalculator] = useState(false);
+  const [showCalendar, setShowCalendar] = useState(false);
   const [isMobileSidebarOpen, setIsMobileSidebarOpen] = useState(false);
   const contentRef = useRef<HTMLDivElement>(null);
 
@@ -642,6 +679,7 @@ export default function DashboardLayout() {
         {/* Navbar */}
         <Navbar
           onCalculatorOpen={() => setShowCalculator(true)}
+          onCalendarOpen={() => setShowCalendar(true)}
           onMobileMenuOpen={() => setIsMobileSidebarOpen(true)}
           isMobileSidebarOpen={isMobileSidebarOpen}
         />
@@ -675,6 +713,7 @@ export default function DashboardLayout() {
       </Flex>
 
       <DrawerCalculate isOpen={showCalculator} onClose={() => setShowCalculator(false)} />
+      <DrawerCalendar isOpen={showCalendar} onClose={() => setShowCalendar(false)} />
     </Flex>
   );
 }

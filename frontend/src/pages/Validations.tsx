@@ -72,6 +72,7 @@ export default function Validations() {
   const [data, setData] = useState<AVaiderData | null>(null);
   const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
+  const [busyAll, setBusyAll] = useState<'ventes' | 'stocks' | 'mortalites' | null>(null);
   const [ignored, setIgnored] = useState<{ ventes: string[]; stocks: string[]; mortalites: string[]; risques: string[] }>({
     ventes: [],
     stocks: [],
@@ -188,6 +189,32 @@ export default function Validations() {
     run(risquesService.update(risque.id, { actif: false }), 'Risque résolu');
   };
 
+  const handleValiderTout = async (type: 'ventes' | 'stocks' | 'mortalites') => {
+    const items = type === 'ventes' ? ventes : type === 'stocks' ? stocks : mortalites;
+    if (items.length === 0) return;
+    setBusyAll(type);
+    const fn = type === 'ventes'
+      ? validationsService.validerVente
+      : type === 'stocks'
+        ? validationsService.validerStock
+        : validationsService.validerMortalite;
+    let ok = 0;
+    let ko = 0;
+    for (const item of items) {
+      try {
+        await fn(item.id);
+        ok++;
+      } catch {
+        ko++;
+      }
+    }
+    setBusyAll(null);
+    if (ko === 0) toast.success(`${ok} élément${ok > 1 ? 's' : ''} validé${ok > 1 ? 's' : ''}`);
+    else if (ok === 0) toast.error(`Échec de la validation (${ko})`);
+    else toast.warning(`${ok} validé${ok > 1 ? 's' : ''}, ${ko} en erreur`);
+    loadData();
+  };
+
   if (loading) {
     return <PageLoading fillHeight />;
   }
@@ -221,14 +248,21 @@ export default function Validations() {
         ref={ventesRef}
       >
         <CardBody p={4}>
-          <Heading size="sm" color="text.1" mb={3}>
-            Ventes à valider
-            {isFocused('ventes') && (
-              <Badge ml={2} bg="accent.1" color="gray.900" borderRadius="full" fontSize={responsiveText.xs} px={2} py={0.5}>
-                Prioritaire
-              </Badge>
+          <HStack justify="space-between" mb={3}>
+            <Heading size="sm" color="text.1">
+              Ventes à valider
+              {isFocused('ventes') && (
+                <Badge ml={2} bg="accent.1" color="gray.900" borderRadius="full" fontSize={responsiveText.xs} px={2} py={0.5}>
+                  Prioritaire
+                </Badge>
+              )}
+            </Heading>
+            {ventes.length > 1 && (
+              <Button size="xs" bg="accent.1" color="gray.900" _hover={{ bg: 'accent.2' }} fontWeight="bold" isLoading={busyAll === 'ventes'} onClick={() => handleValiderTout('ventes')}>
+                Valider tout ({ventes.length})
+              </Button>
             )}
-          </Heading>
+          </HStack>
           {ventes.length === 0 ? (
             <Text color="text.3" fontSize={{ base: "sm", md: "ms" }} textAlign="center" py={4}>Aucune vente en attente.</Text>
           ) : (
@@ -318,14 +352,21 @@ export default function Validations() {
         ref={stocksRef}
       >
         <CardBody p={4}>
-          <Heading size="sm" color="text.1" mb={3}>
-            Sorties de stock à valider
-            {isFocused('stocks') && (
-              <Badge ml={2} bg="accent.1" color="gray.900" borderRadius="full" fontSize={responsiveText.xs} px={2} py={0.5}>
-                Prioritaire
-              </Badge>
+          <HStack justify="space-between" mb={3}>
+            <Heading size="sm" color="text.1">
+              Sorties de stock à valider
+              {isFocused('stocks') && (
+                <Badge ml={2} bg="accent.1" color="gray.900" borderRadius="full" fontSize={responsiveText.xs} px={2} py={0.5}>
+                  Prioritaire
+                </Badge>
+              )}
+            </Heading>
+            {stocks.length > 1 && (
+              <Button size="xs" bg="blue.400" color="white" _hover={{ bg: 'blue.500' }} fontWeight="bold" isLoading={busyAll === 'stocks'} onClick={() => handleValiderTout('stocks')}>
+                Valider tout ({stocks.length})
+              </Button>
             )}
-          </Heading>
+          </HStack>
           {stocks.length === 0 ? (
             <Text color="text.3" fontSize={{ base: "sm", md: "ms" }} textAlign="center" py={4}>Aucune sortie de stock en attente.</Text>
           ) : (
@@ -398,14 +439,21 @@ export default function Validations() {
         ref={mortalitesRef}
       >
         <CardBody p={4}>
-          <Heading size="sm" color="text.1" mb={3}>
-            Mortalités à valider
-            {isFocused('mortalites') && (
-              <Badge ml={2} bg="accent.1" color="gray.900" borderRadius="full" fontSize={responsiveText.xs} px={2} py={0.5}>
-                Prioritaire
-              </Badge>
+          <HStack justify="space-between" mb={3}>
+            <Heading size="sm" color="text.1">
+              Mortalités à valider
+              {isFocused('mortalites') && (
+                <Badge ml={2} bg="accent.1" color="gray.900" borderRadius="full" fontSize={responsiveText.xs} px={2} py={0.5}>
+                  Prioritaire
+                </Badge>
+              )}
+            </Heading>
+            {mortalites.length > 1 && (
+              <Button size="xs" bg="orange.400" color="gray.900" _hover={{ bg: 'orange.500' }} fontWeight="bold" isLoading={busyAll === 'mortalites'} onClick={() => handleValiderTout('mortalites')}>
+                Valider tout ({mortalites.length})
+              </Button>
             )}
-          </Heading>
+          </HStack>
           {mortalites.length === 0 ? (
             <Text color="text.3" fontSize={{ base: "sm", md: "ms" }} textAlign="center" py={4}>Aucune mortalité en attente.</Text>
           ) : (

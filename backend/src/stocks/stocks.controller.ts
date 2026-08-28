@@ -41,6 +41,11 @@ export class StocksController {
     return this.stocksService.transfert(dto, req.user.id);
   }
 
+  @Get('stocks/:id')
+  findOne(@Param('id') id: string) {
+    return this.stocksService.findOne(id);
+  }
+
   @Delete('stocks/:id')
   remove(@Param('id') id: string) {
     return this.stocksService.remove(id);

@@ -36,12 +36,14 @@ import { cyclesService, Cycle } from '../services/cycles.service';
 import {
   stocksService,
   Stock,
+  SOUS_TYPES,
   SOUS_TYPE_LABELS,
   MOTIF_LABELS,
 } from '../services/stocks.service';
 import { produitsService, ProduitVeterinaire } from '../services/produits.service';
 import StockFormModal from '../components/StockFormModal';
 import ConfirmModal from '../components/ConfirmModal';
+import Pagination from '../components/Pagination';
 import { responsiveText } from '../theme/designTokens';
 import { creatorLabel } from '../utils/creatorLabel';
 import { useAppToast } from '../components/AppToast';
@@ -65,6 +67,8 @@ const VET_TYPE_LABELS: Record<string, string> = {
   autre: 'Autre',
 };
 
+const ITEMS_PER_PAGE = 10;
+
 export default function Stocks() {
   const toast = useAppToast();
   const { isOpen, onOpen, onClose } = useDisclosure();
@@ -77,6 +81,8 @@ export default function Stocks() {
   const [loading, setLoading] = useState(true);
   const [stocksLoading, setStocksLoading] = useState(true);
   const [deleteTargetId, setDeleteTargetId] = useState<string | null>(null);
+  const [achatsPage, setAchatsPage] = useState(1);
+  const [distributionsPage, setDistributionsPage] = useState(1);
 
   useEffect(() => {
     cyclesService.getAll()
@@ -98,7 +104,7 @@ export default function Stocks() {
     try {
       const [data, prods] = await Promise.all([
         stocksService.getByCycle(selectedCycle),
-        produitsService.getAll(selectedCycle),
+        produitsService.getAll(),
       ]);
       setStocks(data);
       setProduits(prods);
@@ -158,14 +164,35 @@ export default function Stocks() {
   };
 
   const stocksByType = useMemo(() => {
-    return stocks.reduce((acc, s) => {
-      const key = `${s.type_stock}${s.sous_type ? `>${s.sous_type}` : ''}`;
-      if (!acc[key]) acc[key] = { type_stock: s.type_stock, sous_type: s.sous_type, entree: 0, sortie: 0 };
+    const byType: Record<string, { type_stock: string; entree: number; sortie: number; dernierSousType: string | null }> = {};
+
+    for (const s of stocks) {
+      const key = s.type_stock;
+      if (!byType[key]) byType[key] = { type_stock: s.type_stock, entree: 0, sortie: 0, dernierSousType: null };
       const qte = Number(s.quantite);
-      if (s.sens === 'entree') acc[key].entree += qte;
-      else acc[key].sortie += qte;
-      return acc;
-    }, {} as Record<string, { type_stock: string; sous_type: string | null; entree: number; sortie: number }>);
+      if (s.sens === 'entree') byType[key].entree += qte;
+      else byType[key].sortie += qte;
+    }
+
+    for (const key of Object.keys(byType)) {
+      const entry = byType[key]!;
+      const sousTypes = SOUS_TYPES[key] || [];
+      let found = false;
+      for (const st of sousTypes) {
+        const solde = stocks
+          .filter((s) => s.type_stock === key && s.sous_type === st.value)
+          .reduce((sum, s) => sum + (s.sens === 'entree' ? Number(s.quantite) : -Number(s.quantite)), 0);
+        if (solde > 0) { entry.dernierSousType = st.value; found = true; break; }
+      }
+      if (!found) {
+        for (let i = sousTypes.length - 1; i >= 0; i--) {
+          const hasEntree = stocks.some((s) => s.type_stock === key && s.sous_type === sousTypes[i]!.value && s.sens === 'entree');
+          if (hasEntree) { entry.dernierSousType = sousTypes[i]!.value; break; }
+        }
+      }
+    }
+
+    return byType;
   }, [stocks]);
 
   const achatsEntrees = useMemo(() => {
@@ -176,9 +203,36 @@ export default function Stocks() {
     return stocks.filter((s) => s.sens === 'sortie');
   }, [stocks]);
 
+  const produitsRattaches = useMemo(() => {
+    return produits.filter((p) => p.cycle_id === selectedCycle);
+  }, [produits, selectedCycle]);
+
+  const achatsVet = useMemo(() => {
+    // Produits vétérinaires ACHETÉS durant ce cycle (pas les résidus transférés).
+    return produits.filter((p) => (p.cycle_achat_id ?? p.cycle_id) === selectedCycle);
+  }, [produits, selectedCycle]);
+
   const totalDepensesVaccins = useMemo(() => {
-    return produits.reduce((sum, p) => sum + Number(p.prix_unitaire) * Number(p.quantite_stock), 0);
-  }, [produits]);
+    return achatsVet.reduce((sum, p) => sum + Number(p.prix_unitaire) * Number(p.quantite_stock), 0);
+  }, [achatsVet]);
+
+  const achatsRows = useMemo(() => [
+    ...achatsEntrees.map((s) => ({ kind: 'stock' as const, s })),
+    ...produitsRattaches.map((p) => ({ kind: 'vet' as const, p })),
+  ], [achatsEntrees, produitsRattaches]);
+
+  const totalAchatsPages = Math.max(1, Math.ceil(achatsRows.length / ITEMS_PER_PAGE));
+  const currentAchatsPage = Math.min(achatsPage, totalAchatsPages);
+  const achatsPaged = achatsRows.slice((currentAchatsPage - 1) * ITEMS_PER_PAGE, currentAchatsPage * ITEMS_PER_PAGE);
+
+  const totalDistributionsPages = Math.max(1, Math.ceil(distributionsSorties.length / ITEMS_PER_PAGE));
+  const currentDistributionsPage = Math.min(distributionsPage, totalDistributionsPages);
+  const distributionsPaged = distributionsSorties.slice(
+    (currentDistributionsPage - 1) * ITEMS_PER_PAGE,
+    currentDistributionsPage * ITEMS_PER_PAGE,
+  );
+
+  useEffect(() => { setAchatsPage(1); setDistributionsPage(1); }, [selectedCycle]);
 
   if (loading) {
     return <PageLoading fillHeight />;
@@ -264,12 +318,14 @@ export default function Stocks() {
               <CardBody py={3} px={4}>
                 <HStack justify="space-between" align="start">
                   <Box>
-                    <Text fontSize={responsiveText.xs} color="text.3">
-                      {TYPE_LABELS[data.type_stock] || data.type_stock}
-                    </Text>
-                    {data.sous_type && (
+                    <HStack spacing={1} align="center">
+                      <Text fontSize={responsiveText.xs} color="text.3">
+                        {TYPE_LABELS[data.type_stock] || data.type_stock}
+                      </Text>
+                    </HStack>
+                    {data.dernierSousType && (
                       <Text fontSize={responsiveText.xs} color="text.3" fontStyle="italic">
-                        {SOUS_TYPE_LABELS[data.sous_type] || data.sous_type}
+                        {SOUS_TYPE_LABELS[data.dernierSousType] || data.dernierSousType}
                       </Text>
                     )}
                   </Box>
@@ -294,8 +350,8 @@ export default function Stocks() {
             </Card>
           );
         })}
-        {produits.length > 0 && (() => {
-          const quantitesParUnite = produits.reduce((acc, p) => {
+        {produitsRattaches.length > 0 && (() => {
+          const quantitesParUnite = produitsRattaches.reduce((acc, p) => {
             const qte = Number(p.quantite_stock);
             if (!(qte > 0)) return acc;
             acc[p.unite] = (acc[p.unite] || 0) + qte;
@@ -312,10 +368,10 @@ export default function Stocks() {
                   <Box>
                     <Text fontSize={responsiveText.xs} color="text.3">Vaccins / Produits vétérinaires</Text>
                     <Text fontSize={responsiveText.xs} color="text.3" fontStyle="italic">
-                      {selectedCycleData
+                      {/* {selectedCycleData
                         ? `Cycle #${selectedCycleData.numero_cycle}`
-                        : 'Cycle sélectionné'}{' '}
-                      ({produits.length} produits)
+                        : 'Cycle sélectionné'}{' '} */}
+                      ({produitsRattaches.length} produits)
                     </Text>
                   </Box>
                   <Badge
@@ -329,11 +385,9 @@ export default function Stocks() {
                   </Badge>
                 </HStack>
                 <HStack justify="space-between" mt={2}>
-                  {totalDepensesVaccins > 0 && (
-                    <Text fontSize={responsiveText.xs} color="text.3" mt={1}>
-                      Dépenses: {totalDepensesVaccins.toLocaleString('fr-FR')} KMF
-                    </Text>
-                  )}
+                  <Text fontSize={responsiveText.xs} color="text.3" mt={1}>
+                    Dépenses: {totalDepensesVaccins.toLocaleString('fr-FR')} KMF
+                  </Text>
                 </HStack>
                 <Text fontSize={responsiveText.lg} fontWeight="bold" color={detailUnites !== '0' ? 'text.1' : 'text.3'} mt={1}>
                   Stock: {detailUnites}
@@ -369,59 +423,83 @@ export default function Stocks() {
                       <Th color="text.3">Fournisseur</Th>
                       <Th color="text.3">Motif</Th>
                       <Th color="text.3">Par</Th>
+                      <Th color="text.3">Actions</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
-                    {achatsEntrees.length === 0 && produits.length === 0 ? (
-                      <Tr>
-                        <Td colSpan={7}>
+                    {achatsRows.length === 0 ? (
+                      <Tr h={10}>
+                        <Td colSpan={8}>
                           <Text color="text.3" textAlign="center" fontSize="sm" py={6}>Aucun achat enregistré.</Text>
                         </Td>
                       </Tr>
                     ) : (
-                      <>
-                        {achatsEntrees.map((s) => (
-                          <Tr key={s.id}>
-                            <Td color="text.2">{new Date(s.date).toLocaleDateString('fr-FR')}</Td>
-                            <Td>
-                              <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS[s.type_stock] || 'surface.3'} color="white">
-                                {TYPE_LABELS[s.type_stock] || s.type_stock}
-                              </Box>
-                            </Td>
-                            <Td color="text.2" fontWeight="medium">{Number(s.quantite).toLocaleString('fr-FR')}</Td>
-                            <Td color="text.2">{Number(s.cout) > 0 ? `${Number(s.cout).toLocaleString('fr-FR')} KMF` : '—'}</Td>
-                            <Td color="text.2">{s.fournisseur || '—'}</Td>
-                            <Td>
-                              {s.motif ? (
-                                <Badge bg="rgba(128,90,213,0.15)" color="purple.300" fontSize="xs" px={2} borderRadius="full">
-                                  {MOTIF_LABELS[s.motif] || s.motif}
-                                </Badge>
-                              ) : '—'}
-                            </Td>
-                            <Td color="text.3" fontSize="xs">{creatorLabel(s.creator)}</Td>
-                          </Tr>
-                        ))}
-                        {produits.map((p) => (
-                          <Tr key={`vet-${p.id}`}>
-                            <Td color="text.2">{new Date(p.created_at).toLocaleDateString('fr-FR')}</Td>
-                            <Td>
-                              <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS.vaccin || 'surface.3'} color="white">
-                                {VET_TYPE_LABELS[p.type_produit] || p.type_produit}
-                              </Box>
-                            </Td>
-                            <Td color="text.2" fontWeight="medium">{Number(p.quantite_stock).toLocaleString('fr-FR')} {p.unite}</Td>
-                            <Td color="text.2">
-                              {Number(p.prix_unitaire) > 0 ? `${(Number(p.quantite_stock) * Number(p.prix_unitaire)).toLocaleString('fr-FR')} KMF` : '—'}
-                            </Td>
-                            <Td color="text.2">{p.fournisseur || '—'}</Td>
-                            <Td>—</Td>
-                            <Td color="text.3" fontSize="xs">{creatorLabel(p.creator)}</Td>
-                          </Tr>
-                        ))}
-                      </>
+                      achatsPaged.map((row) => row.kind === 'stock' ? (
+                        <Tr key={row.s.id} h={10}>
+                          <Td color="text.2">{new Date(row.s.date).toLocaleDateString('fr-FR')}</Td>
+                          <Td>
+                            <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS[row.s.type_stock] || 'surface.3'} color="white">
+                              {TYPE_LABELS[row.s.type_stock] || row.s.type_stock}
+                            </Box>
+                          </Td>
+                          <Td color="text.2" fontWeight="medium">{Number(row.s.quantite).toLocaleString('fr-FR')}</Td>
+                          <Td color="text.2">{Number(row.s.cout) > 0 ? `${Number(row.s.cout).toLocaleString('fr-FR')} KMF` : '—'}</Td>
+                          <Td color="text.2">{row.s.fournisseur || '—'}</Td>
+                          <Td>
+                            {row.s.motif ? (
+                              <Badge bg="rgba(128,90,213,0.15)" color="purple.300" fontSize="xs" px={2} borderRadius="full">
+                                {MOTIF_LABELS[row.s.motif] || row.s.motif}
+                              </Badge>
+                            ) : '—'}
+                          </Td>
+                          <Td color="text.3" fontSize="xs">{creatorLabel(row.s.creator)}</Td>
+                          <Td>
+                            {selectedCycleData?.statut === 'en_cours' && (
+                              <Tooltip label="Supprimer">
+                                <IconButton
+                                  aria-label="Supprimer"
+                                  icon={<FiTrash2 />}
+                                  size="xs"
+                                  variant="ghost"
+                                  color="danger.1"
+                                  onClick={() => setDeleteTargetId(row.s.id)}
+                                />
+                              </Tooltip>
+                            )}
+                          </Td>
+                        </Tr>
+                      ) : (
+                        <Tr key={`vet-${row.p.id}`} h={10}>
+                          <Td color="text.2">{new Date(row.p.created_at).toLocaleDateString('fr-FR')}</Td>
+                          <Td>
+                            <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS.vaccin || 'surface.3'} color="white">
+                              {VET_TYPE_LABELS[row.p.type_produit] || row.p.type_produit}
+                            </Box>
+                          </Td>
+                          <Td color="text.2" fontWeight="medium">{Number(row.p.quantite_stock).toLocaleString('fr-FR')} {row.p.unite}</Td>
+                          <Td color="text.2">
+                            {Number(row.p.prix_unitaire) > 0 ? `${(Number(row.p.quantite_stock) * Number(row.p.prix_unitaire)).toLocaleString('fr-FR')} KMF` : '—'}
+                          </Td>
+                          <Td color="text.2">{row.p.fournisseur || '—'}</Td>
+                          <Td>
+                            {row.p.cycle_achat_id && row.p.cycle_achat_id !== selectedCycle ? (
+                              <Badge bg="rgba(49,130,206,0.15)" color="blue.300" fontSize="xs" px={2} borderRadius="full">
+                                Transféré{row.p.cycle_achat ? ` de C#${row.p.cycle_achat.numero_cycle}` : ''}
+                              </Badge>
+                            ) : '—'}
+                          </Td>
+                          <Td color="text.3" fontSize="xs">{creatorLabel(row.p.creator)}</Td>
+                          <Td />
+                        </Tr>
+                      ))
                     )}
                   </Tbody>
                 </Table>
+              </Box>
+            )}
+            {achatsRows.length > ITEMS_PER_PAGE && (
+              <Box pt={3}>
+                <Pagination currentPage={currentAchatsPage} totalPages={totalAchatsPages} onPageChange={setAchatsPage} />
               </Box>
             )}
           </TabPanel>
@@ -437,21 +515,20 @@ export default function Stocks() {
                       <Th color="text.3">Type</Th>
                       <Th color="text.3">Sous-type</Th>
                       <Th color="text.3">Quantité</Th>
-                      <Th color="text.3">Motif</Th>
                       <Th color="text.3">Distributeur</Th>
                       <Th color="text.3">Actions</Th>
                     </Tr>
                   </Thead>
                   <Tbody>
                     {distributionsSorties.length === 0 ? (
-                      <Tr>
-                        <Td colSpan={7}>
+                      <Tr h={10}>
+                        <Td colSpan={6}>
                           <Text color="text.3" textAlign="center" fontSize="sm" py={6}>Aucune distribution enregistrée.</Text>
                         </Td>
                       </Tr>
                     ) : (
-                      distributionsSorties.map((s) => (
-                        <Tr key={s.id}>
+                      distributionsPaged.map((s) => (
+                        <Tr key={s.id} h={10}>
                           <Td color="text.2">{new Date(s.date).toLocaleDateString('fr-FR')}</Td>
                           <Td>
                             <Box as="span" px={2} py={0.5} borderRadius="full" fontSize="xs" fontWeight="medium" bg={TYPE_COLORS[s.type_stock] || 'surface.3'} color="white">
@@ -460,13 +537,6 @@ export default function Stocks() {
                           </Td>
                           <Td color="text.2" fontSize="xs">{s.sous_type ? (SOUS_TYPE_LABELS[s.sous_type] || s.sous_type) : '—'}</Td>
                           <Td color="text.2" fontWeight="medium">{Number(s.quantite).toLocaleString('fr-FR')}</Td>
-                          <Td>
-                            {s.motif ? (
-                              <Badge bg="rgba(128,90,213,0.15)" color="purple.300" fontSize="xs" px={2} borderRadius="full">
-                                {MOTIF_LABELS[s.motif] || s.motif}
-                              </Badge>
-                            ) : '—'}
-                          </Td>
                           <Td color="text.3" fontSize="xs">{creatorLabel(s.creator)}</Td>
                           <Td>
                             {selectedCycleData?.statut === 'en_cours' && (
@@ -487,6 +557,11 @@ export default function Stocks() {
                     )}
                   </Tbody>
                 </Table>
+              </Box>
+            )}
+            {distributionsSorties.length > ITEMS_PER_PAGE && (
+              <Box pt={3}>
+                <Pagination currentPage={currentDistributionsPage} totalPages={totalDistributionsPages} onPageChange={setDistributionsPage} />
               </Box>
             )}
           </TabPanel>

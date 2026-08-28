@@ -38,6 +38,22 @@ export class StocksService {
     });
   }
 
+  async findOne(id: string) {
+    const mouvement = await this.mouvementModel.findByPk(id, {
+      include: [
+        {
+          model: User,
+          as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+      ],
+    });
+    if (!mouvement) {
+      throw new NotFoundException(`Mouvement de stock #${id} non trouvé`);
+    }
+    return mouvement;
+  }
+
   async calculerStockDisponible(cycleId: string, typeStock: string, sousType?: string): Promise<number> {
     const where: Record<string, unknown> = { cycle_id: cycleId, type_stock: typeStock };
     if (sousType) where.sous_type = sousType;
