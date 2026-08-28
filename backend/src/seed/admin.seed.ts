@@ -8,14 +8,12 @@ export async function seedAdmin() {
   const lastName = process.env.ADMIN_LAST_NAME;
 
   if (!email || !password || !firstName || !lastName) {
-    console.warn('Admin seed skipped: missing environment variables (ADMIN_EMAIL, ADMIN_PASSWORD, ADMIN_FIRST_NAME, ADMIN_LAST_NAME)');
     return;
   }
 
   const existing = await User.findOne({ where: { role: 'admin' } });
 
   if (existing) {
-    console.log('Admin user already exists, skipping seed');
     return;
   }
 
@@ -28,6 +26,4 @@ export async function seedAdmin() {
     role: 'admin',
     actif: true,
   });
-
-  console.log('Admin user created successfully');
 }

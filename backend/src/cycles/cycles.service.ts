@@ -18,6 +18,7 @@ import { CreateCycleDto } from './dto/create-cycle.dto.js';
 import { UpdateCycleDto } from './dto/update-cycle.dto.js';
 import { SyncService } from '../sync/sync.service.js';
 import { Inject } from '@nestjs/common';
+import { WeighingsService } from '../weighings/weighings.service.js';
 
 const VALID_PHASES = [
   'preparation',
@@ -83,6 +84,8 @@ export class CyclesService {
     private readonly risqueModel: typeof Risque,
     @Inject(SyncService)
     private readonly syncService: SyncService,
+    @Inject(WeighingsService)
+    private readonly weighingsService: WeighingsService,
   ) {}
 
   async findAll(statut?: string) {
@@ -136,6 +139,8 @@ export class CyclesService {
       date_reception: dto.date_reception,
       effectif_initial: dto.effectif_initial,
       cout_achat_poussins: dto.cout_achat_poussins,
+      poids_initial_g: dto.poids_initial_g ?? 40,
+      poids_initial_source: dto.poids_initial_source ?? 'default',
       phase_changed_at: new Date(),
       created_by: dto.created_by || null,
     });
@@ -277,11 +282,35 @@ export class CyclesService {
   async update(id: string, dto: UpdateCycleDto, userId?: string) {
     const cycle = await this.findOne(id);
     if (cycle.statut === 'cloture') {
-      throw new BadRequestException(
-        'Impossible de modifier un cycle clôturé',
+      // Un cycle clôturé reste modifiable uniquement sur les données de poids
+      // (pesée réelle enregistrée après coup). Tout le reste est figé.
+      const champsPoids = [
+        'poids_initial_g',
+        'poids_initial_source',
+        'poids_moyen_final_kg',
+        'poids_final_source',
+      ];
+      const autres = Object.keys(dto).filter(
+        (k) => !champsPoids.includes(k) && dto[k as keyof UpdateCycleDto] !== undefined,
       );
+      if (autres.length > 0) {
+        throw new BadRequestException(
+          'Impossible de modifier un cycle clôturé (seuls les poids du lot peuvent être corrigés)',
+        );
+      }
     }
-    await cycle.update({ ...dto, updated_by: userId || null });
+
+    const payload: Record<string, unknown> = { ...dto, updated_by: userId || null };
+    if ('poids_moyen_final_kg' in payload) {
+      const poidsFinal = Number(payload.poids_moyen_final_kg);
+      if (!poidsFinal || poidsFinal <= 0) {
+        payload.poids_moyen_final_kg = null;
+        payload.poids_final_source = null;
+      } else if (!payload.poids_final_source) {
+        payload.poids_final_source = 'pesee';
+      }
+    }
+    await cycle.update(payload);
     return cycle;
   }
 
@@ -645,8 +674,11 @@ export class CyclesService {
       where: { cycle_id: cycleId, sens: 'entree' },
     }) || 0;
 
+    // Les produits vétérinaires sont comptés dans le cycle où ils ont été
+    // ACHETÉS (cycle_achat_id), pas dans celui où leur stock restant est
+    // rattaché après transfert automatique des résidus.
     const produitsVet = await this.produitVetModel.findAll({
-      where: { cycle_id: cycleId },
+      where: { cycle_achat_id: cycleId },
       attributes: ['prix_unitaire', 'quantite_stock'],
       raw: true,
     });
@@ -700,14 +732,27 @@ export class CyclesService {
   async calculerSeuilRentabilite(cycleId: string): Promise<number> {
     try {
       const coutTotal = await this.calculerCoutTotal(cycleId);
-      const parametrage = await this.parametrageModel.findOne({ where: { actif: true } });
-      const prixVenteStandard = parametrage?.prix_vente_standard;
 
-      if (!prixVenteStandard || prixVenteStandard <= 0) {
-        return 0;
+      // Utilise le prix moyen de vente réel (par poulet) quand des ventes
+      // existent, sinon retombe sur le prix standard du paramétrage.
+      const totalVentes = await this.calculerTotalVentes(cycleId);
+      const nbPouletsVendus = await this.venteModel.sum('quantite', {
+        where: {
+          cycle_id: cycleId,
+          statut_paiement: { [Op.ne]: 'annule' as const },
+        },
+      }) ?? 0;
+
+      let prixMoyen = 0;
+      if (nbPouletsVendus > 0 && totalVentes > 0) {
+        prixMoyen = totalVentes / nbPouletsVendus;
+      } else {
+        const parametrage = await this.parametrageModel.findOne({ where: { actif: true } });
+        prixMoyen = parametrage?.prix_vente_standard ?? 0;
       }
 
-      return Math.ceil(coutTotal / prixVenteStandard);
+      if (prixMoyen <= 0) return 0;
+      return Math.ceil(coutTotal / prixMoyen);
     } catch (error) {
       return 0;
     }
@@ -739,5 +784,120 @@ export class CyclesService {
       seuil_rentabilite: seuilRentabilite,
       effectif_vivant: effectifVivant,
     };
+  }
+
+  async getPerformance(id: string) {
+    const cycle = await this.findOne(id);
+
+    const [alimentConsomme, mortaliteCumulee] = await Promise.all([
+      this.mouvementStockModel.sum('quantite', {
+        where: { cycle_id: id, type_stock: 'aliment', sens: 'sortie' },
+      }),
+      this.mortaliteModel.sum('nombre', { where: { cycle_id: id } }),
+    ]);
+
+    const effectifInitial = Number(cycle.effectif_initial) || 0;
+    const morts = mortaliteCumulee || 0;
+    const effectifVivant = Math.max(effectifInitial - morts, 0);
+
+    const poidsInitialG = Number(cycle.poids_initial_g) || 40;
+    const poidsMoyenFinalKg =
+      Number(cycle.poids_moyen_final_kg) > 0
+        ? Number(cycle.poids_moyen_final_kg)
+        : null;
+
+    const alimentConsommeKg = parseFloat(Number(alimentConsomme || 0).toFixed(2));
+
+    const poidsVifInitialKg = parseFloat(
+      ((effectifInitial * poidsInitialG) / 1000).toFixed(2),
+    );
+    const poidsVifFinalKg =
+      poidsMoyenFinalKg !== null
+        ? parseFloat((effectifVivant * poidsMoyenFinalKg).toFixed(2))
+        : null;
+    const gainPoidsKg =
+      poidsVifFinalKg !== null ? parseFloat((poidsVifFinalKg - poidsVifInitialKg).toFixed(2)) : null;
+
+    // Jours d'élevage : de la réception à la clôture (ou à aujourd'hui si en cours)
+    const dateFin =
+      cycle.statut === 'cloture' && cycle.date_cloture
+        ? new Date(cycle.date_cloture)
+        : new Date();
+    const joursElevage = Math.max(
+      Math.floor(
+        (dateFin.getTime() - new Date(cycle.date_reception).getTime()) / 86400000,
+      ),
+      0,
+    );
+
+    const gmqGJour =
+      poidsMoyenFinalKg !== null && joursElevage > 0
+        ? parseFloat(
+            (((poidsMoyenFinalKg * 1000 - poidsInitialG) / joursElevage)).toFixed(1),
+          )
+        : null;
+
+    const tauxSurviePct =
+      effectifInitial > 0
+        ? parseFloat(((effectifVivant / effectifInitial) * 100).toFixed(1))
+        : 0;
+
+    // IC : uniquement avec des données complètes et cohérentes
+    const manques: string[] = [];
+    if (alimentConsommeKg <= 0) {
+      manques.push("Aucune distribution d'aliment enregistrée");
+    }
+    if (poidsMoyenFinalKg === null) {
+      manques.push('Poids moyen final non renseigné');
+    } else if (gainPoidsKg !== null && gainPoidsKg <= 0) {
+      manques.push('Gain de poids nul ou négatif — vérifiez les poids saisis');
+    }
+
+    const icCalculable = manques.length === 0 && gainPoidsKg !== null && gainPoidsKg > 0;
+    const icValeur = icCalculable
+      ? parseFloat((alimentConsommeKg / gainPoidsKg!).toFixed(2))
+      : null;
+
+    return {
+      cycle_id: cycle.id,
+      numero_cycle: cycle.numero_cycle,
+      statut: cycle.statut,
+      effectif: {
+        initial: effectifInitial,
+        morts,
+        vivant: effectifVivant,
+      },
+      poids_initial_g: poidsInitialG,
+      poids_initial_source: cycle.poids_initial_source || 'default',
+      poids_moyen_final_kg: poidsMoyenFinalKg,
+      poids_final_source: poidsMoyenFinalKg !== null ? cycle.poids_final_source || 'pesee' : null,
+      aliment_consomme_kg: alimentConsommeKg,
+      poids_vif_initial_kg: poidsVifInitialKg,
+      poids_vif_final_kg: poidsVifFinalKg,
+      gain_poids_kg: gainPoidsKg,
+      jours_elevage: joursElevage,
+      gmq_g_jour: gmqGJour,
+      taux_survie_pct: tauxSurviePct,
+      ic: {
+        calculable: icCalculable,
+        valeur: icValeur,
+        manques,
+      },
+      // Réservé aux pesées hebdomadaires : aliment distribué par
+      // semaine + poids moyen mesuré.
+      evolution_hebdo: await this.weighingsService.computeEvolutionHebdo(id),
+    };
+  }
+
+  async getPesees(id: string) {
+    return this.weighingsService.findByCycle(id);
+  }
+
+  async savePesee(id: string, dto: { semaine: number; poids_moyen_kg: number; date_pesee: string; id?: string }) {
+    return this.weighingsService.upsert(id, dto);
+  }
+
+  async deletePesee(id: string, semaine: number) {
+    return this.weighingsService.remove(id, semaine);
   }
 }

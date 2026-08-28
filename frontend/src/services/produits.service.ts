@@ -12,6 +12,8 @@ export interface ProduitVeterinaire {
   fournisseur: string;
   cycle_id: string | null;
   cycle?: { id: string; numero_cycle: number };
+  cycle_achat_id: string | null;
+  cycle_achat?: { id: string; numero_cycle: number } | null;
   created_by: string | null;
   creator?: { id: string; nom: string; prenom: string };
   created_at: string;

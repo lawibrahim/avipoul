@@ -31,6 +31,11 @@ export class SanteController {
     return this.santeService.create(dto, req.user.id);
   }
 
+  @Get('mortalites/:id')
+  findOne(@Param('id') id: string) {
+    return this.santeService.findOne(id);
+  }
+
   @Delete('mortalites/:id')
   remove(@Param('id') id: string) {
     return this.santeService.remove(id);

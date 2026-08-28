@@ -39,8 +39,11 @@ export class ConflitsService implements OnModuleInit {
           ADD COLUMN IF NOT EXISTS local_user_id uuid REFERENCES users(id) ON DELETE SET NULL
       `);
       await sequelize.query(`
+        DROP INDEX IF EXISTS conflits_dedup_key
+      `);
+      await sequelize.query(`
         CREATE UNIQUE INDEX IF NOT EXISTS conflits_dedup_key
-          ON conflits (entity, record_id, field, local_value, server_value)
+          ON conflits (entity, record_id, field)
       `);
       await sequelize.query(`
         CREATE INDEX IF NOT EXISTS conflits_record_idx

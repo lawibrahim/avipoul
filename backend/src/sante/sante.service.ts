@@ -55,6 +55,22 @@ export class SanteService {
     };
   }
 
+  async findOne(id: string) {
+    const mortalite = await this.mortaliteModel.findByPk(id, {
+      include: [
+        {
+          model: User,
+          as: 'creator',
+          attributes: ['id', 'nom', 'prenom'],
+        },
+      ],
+    });
+    if (!mortalite) {
+      throw new NotFoundException(`Mortalité #${id} non trouvée`);
+    }
+    return mortalite;
+  }
+
   async create(dto: CreateMortaliteDto, userId?: string) {
     return this.mortaliteModel.create({
       id: dto.id,

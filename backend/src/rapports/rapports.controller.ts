@@ -27,6 +27,11 @@ export class RapportsController {
       { replacements: { id }, type: 'SELECT' },
     );
 
+    const peseesRaw = await this.sequelize.query(
+      `SELECT * FROM pesees_hebdomadaires WHERE cycle_id = :id ORDER BY semaine ASC`,
+      { replacements: { id }, type: 'SELECT' },
+    );
+
     const depenses = await this.sequelize.query(
       `SELECT * FROM depenses WHERE cycle_id = :id ORDER BY date ASC`,
       { replacements: { id }, type: 'SELECT' },
@@ -88,6 +93,13 @@ export class RapportsController {
         nombre: Number(m.nombre),
         type: m.type,
         cause: m.cause,
+      })),
+      pesees: (peseesRaw as any[]).map((p) => ({
+        semaine: Number(p.semaine),
+        poids_moyen_kg: Number(p.poids_moyen_kg),
+        date: p.date,
+        aliment_distribue_kg: Number(p.aliment_distribue_kg) || null,
+        ic_hebdo: Number(p.ic_hebdo) || null,
       })),
       depenses: (depenses as any[]).map((d) => ({
         date: d.date,

@@ -11,9 +11,10 @@ import { Risque } from '../risques/risque.entity.js';
 import { CyclesService } from './cycles.service.js';
 import { CyclesController } from './cycles.controller.js';
 import { SyncModule } from '../sync/sync.module.js';
+import { WeighingsModule } from '../weighings/weighings.module.js';
 
 @Module({
-  imports: [SequelizeModule.forFeature([Cycle, Mortalite, MouvementStock, ProduitVeterinaire, Depense, Vente, Parametrage, Risque]), SyncModule],
+  imports: [SequelizeModule.forFeature([Cycle, Mortalite, MouvementStock, ProduitVeterinaire, Depense, Vente, Parametrage, Risque]), SyncModule, WeighingsModule],
   controllers: [CyclesController],
   providers: [CyclesService],
   exports: [CyclesService],

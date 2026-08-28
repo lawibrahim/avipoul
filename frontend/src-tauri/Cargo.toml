@@ -1,6 +1,6 @@
 [package]
 name = "avipoul"
-version = "2.0.0"
+version = "2.2.0"
 description = "Avipoul — Gestion d'élevage avicole"
 authors = ["Lawi Ibrahim"]
 license = "Proprietary"

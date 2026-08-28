@@ -1,15 +1,16 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  Badge,
   Box,
   Button,
   Card,
   CardBody,
   Heading,
+  HStack,
   Input,
   Text,
   VStack,
-  HStack,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
 import { FiArrowLeft } from 'react-icons/fi';
@@ -27,7 +28,9 @@ export default function CreateCycle() {
     date_reception: new Date().toISOString().slice(0, 10),
     effectif_initial: 0,
     cout_achat_poussins: 0,
+    poids_initial_g: 40,
   });
+  const [poidsInitialTouched, setPoidsInitialTouched] = useState(false);
 
   useEffect(() => {
     cyclesService
@@ -43,7 +46,10 @@ export default function CreateCycle() {
     e.preventDefault();
     setLoading(true);
     try {
-      const res = await cyclesService.create(form);
+      const res = await cyclesService.create({
+        ...form,
+        poids_initial_source: poidsInitialTouched ? 'pesee' : 'default',
+      });
       toast.success('Cycle créé avec succès');
       const transferts = res.transferts ?? [];
       if (transferts.length > 0) {
@@ -109,7 +115,7 @@ export default function CreateCycle() {
               bg="white"
               color="orange.600"
               fontWeight="bold"
-              onClick={() => navigate('/bilans')}
+              onClick={() => navigate('/rapports')}
             >
               Clôturer le cycle en cours
             </Button>
@@ -165,6 +171,40 @@ export default function CreateCycle() {
                 h={{ base: 8, md: 8 }}
                 fontSize={responsiveText.sm}
               />
+            </Box>
+
+            <Box w="full">
+              <HStack justify="space-between" mb={1}>
+                <Text mb={0} fontSize={responsiveText.sm} color="text.2">Poids moyen initial par poussin (g)</Text>
+                <Badge
+                  bg="surface.3"
+                  color={poidsInitialTouched ? 'accent.1' : 'text.3'}
+                  borderRadius="full"
+                  px={2}
+                  fontSize="xs"
+                >
+                  {poidsInitialTouched ? 'Pesée réelle' : 'Valeur par défaut'}
+                </Badge>
+              </HStack>
+              <Input
+                type="number"
+                value={form.poids_initial_g || ''}
+                onChange={(e) => {
+                  setForm({ ...form, poids_initial_g: Number(e.target.value) });
+                  setPoidsInitialTouched(true);
+                }}
+                bg="surface.2"
+                borderColor="border.1"
+                _focus={{ borderColor: 'accent.1', boxShadow: '0 0 0 1px var(--chakra-colors-accent-1)' }}
+                placeholder="Ex: 40"
+                min={1}
+                required
+                h={{ base: 8, md: 8 }}
+                fontSize={responsiveText.sm}
+              />
+              <Text mt={1} fontSize="xs" color="text.3">
+                Défaut : 40 g. Si vous avez pesé le lot (carton vide déduit), saisissez le poids moyen retenu.
+              </Text>
             </Box>
 
             <Box w="full">

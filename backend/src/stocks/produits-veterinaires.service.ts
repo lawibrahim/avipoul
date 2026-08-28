@@ -24,6 +24,12 @@ export class ProduitsVeterinairesService {
         },
         {
           model: Cycle,
+          as: 'cycle',
+          attributes: ['id', 'numero_cycle'],
+        },
+        {
+          model: Cycle,
+          as: 'cycle_achat',
           attributes: ['id', 'numero_cycle'],
         },
       ],
@@ -50,6 +56,9 @@ export class ProduitsVeterinairesService {
       date_peremption: dto.date_peremption || null,
       fournisseur: dto.fournisseur || '',
       cycle_id: dto.cycle_id || null,
+      // Le cycle d'achat est figé à la création : le transfert automatique
+      // des résidus vers un nouveau cycle ne doit jamais l'écraser.
+      cycle_achat_id: dto.cycle_id || null,
       created_by: userId || null,
     });
   }

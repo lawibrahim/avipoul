@@ -30,6 +30,26 @@ export class Cycle extends Model {
   declare effectif_initial: number;
 
   @Column({
+    type: DataType.DECIMAL(10, 2),
+    allowNull: false,
+    defaultValue: 40,
+  })
+  declare poids_initial_g: number;
+
+  @Column({
+    type: DataType.TEXT,
+    allowNull: false,
+    defaultValue: 'default',
+  })
+  declare poids_initial_source: string;
+
+  @Column({ type: DataType.DECIMAL(10, 3), allowNull: true })
+  declare poids_moyen_final_kg: number | null;
+
+  @Column({ type: DataType.TEXT, allowNull: true })
+  declare poids_final_source: string | null;
+
+  @Column({
     type: DataType.DECIMAL(12, 2),
     allowNull: false,
     defaultValue: 0,

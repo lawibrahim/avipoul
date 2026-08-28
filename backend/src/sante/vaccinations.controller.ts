@@ -22,6 +22,11 @@ export class VaccinationsController {
     private readonly vaccinationsService: VaccinationsService,
   ) {}
 
+  @Get('vaccinations')
+  findAll() {
+    return this.vaccinationsService.findAll();
+  }
+
   @Get('cycles/:cycleId/vaccinations')
   findByCycle(@Param('cycleId') cycleId: string) {
     return this.vaccinationsService.findByCycle(cycleId);

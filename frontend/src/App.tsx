@@ -15,7 +15,7 @@ import Risques from './pages/Risques';
 import Stocks from './pages/Stocks';
 import ProduitsVeterinaires from './pages/ProduitsVeterinaires';
 import Sante from './pages/Sante';
-import Bilans from './pages/Bilans';
+import Rapports from './pages/Rapports';
 import Cloture from './pages/Cloture';
 import Utilisateurs from './pages/Utilisateurs';
 import Validations from './pages/Validations';
@@ -65,7 +65,7 @@ export default function App() {
         <Route path="/stocks" element={<Stocks />} />
         <Route path="/produits-veterinaires" element={<ProduitsVeterinaires />} />
         <Route path="/sante" element={<Sante />} />
-        <Route path="/bilans" element={<Bilans />} />
+        <Route path="/rapports" element={<Rapports />} />
         <Route path="/cycles/:id/cloture" element={<Cloture />} />
         <Route path="/a-valider" element={<Validations />} />
         <Route path="/cycles/:id/rapport" element={<RapportPreview />} />

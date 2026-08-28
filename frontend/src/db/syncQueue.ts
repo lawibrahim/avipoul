@@ -121,6 +121,11 @@ interface ReplayOneResult {
   error?: string;
 }
 
+interface DeleteVerdict {
+  action: 'proceed' | 'gone' | 'server-newer';
+  server?: Record<string, unknown>;
+}
+
 function pathSegments(url: string): string[] {
   return (url.split('?')[0] || '').split('/').filter(Boolean);
 }
@@ -157,6 +162,91 @@ function messageOf(err: unknown): string {
   const msg = data && typeof data === 'object' && 'message' in data ? data.message : undefined;
   if (Array.isArray(msg)) return msg.join(', ');
   return msg || axiosErr.message || 'Erreur de synchronisation';
+}
+
+/**
+ * « Dernier-écrit-gagne » avant relecture d'une suppression :
+ * - enregistrement introuvable côté serveur : quelqu'un l'a déjà supprimé,
+ *   la suppression locale est considérée comme appliquée (succès) ;
+ * - version serveur plus récente que la demande de suppression locale :
+ *   la modification distante gagne, la suppression est ignorée et le
+ *   conflit journalisé (la version serveur est restaurée dans le cache) ;
+ * - sinon la suppression est rejouée normalement.
+ * Lève une erreur réseau uniquement si le serveur est injoignable.
+ */
+/**
+ * Entités disposant d'un GET unitaire garanti côté serveur : pour celles-ci,
+ * un 404 sur le pré-check signifie « déjà supprimé ailleurs ». Pour les entités
+ * dont le GET unitaire est plus récent (stocks, mortalités), un 404 peut aussi
+ * venir d'un backend pas encore à jour : on tente alors la suppression, dont
+ * l'éventuel 404 reste toléré.
+ */
+const GET_ID_ENTITIES = new Set([
+  'depenses',
+  'ventes',
+  'clients',
+  'alertes',
+  'vaccinations',
+  'risques',
+  'produits-veterinaires',
+]);
+
+async function resolveDelete(item: SyncQueueRecord): Promise<DeleteVerdict> {
+  try {
+    const res = await replayHttp.get<Record<string, unknown>>(item.url, { headers: authHeaders() });
+    const server = (res.data ?? {}) as Record<string, unknown>;
+    const serverTs = new Date(server.updated_at as string).getTime();
+    if (Number.isFinite(serverTs) && serverTs > item.created_at) {
+      return { action: 'server-newer', server };
+    }
+    return { action: 'proceed' };
+  } catch (err) {
+    const axiosErr = err as AxiosError;
+    if (!axiosErr.response) throw err;
+    const [entity = ''] = pathSegments(item.url);
+    if (axiosErr.response.status === 404 && GET_ID_ENTITIES.has(entity)) {
+      return { action: 'gone' };
+    }
+    // autre erreur sur le GET : on tente quand même la suppression
+    return { action: 'proceed' };
+  }
+}
+
+/**
+ * Journalise un conflit « suppression ignorée » : la demande locale de
+ * suppression a perdu face à une modification serveur plus récente.
+ */
+async function logConflitSuppressionIgnoree(
+  item: SyncQueueRecord,
+  server: Record<string, unknown>,
+): Promise<void> {
+  try {
+    const [entity = '', recordId = ''] = pathSegments(item.url);
+    if (!entity || !recordId) return;
+    const localUser = cachedLocalUser();
+    const serverUser = (server.updatedBy ?? null) as { id?: string; nom?: string; prenom?: string } | null;
+    const records: ConflitRecord[] = [
+      {
+        id: generateUUID(),
+        entity,
+        recordId,
+        field: 'suppression',
+        localValue: 'Supprimé',
+        serverValue: 'Modification conservée',
+        localUpdatedAt: new Date(item.created_at).toISOString(),
+        serverUpdatedAt: typeof server.updated_at === 'string' ? server.updated_at : null,
+        localUserName: localUser?.nom ?? null,
+        localUserId: localUser?.id || null,
+        serverUserName: serverUser ? [serverUser.prenom, serverUser.nom].filter(Boolean).join(' ') : null,
+        serverUserId: serverUser?.id ?? null,
+        createdAt: Date.now(),
+      },
+    ];
+    await saveConflits(records);
+    await pushConflitsToServer(records);
+  } catch (err) {
+    console.error('[offline] Journalisation du conflit de suppression échouée :', err);
+  }
 }
 
 function skipableAsAlreadyApplied(item: SyncQueueRecord, status: number, message: string): boolean {
@@ -410,6 +500,26 @@ async function reconcileConflicts(): Promise<number> {
 }
 
 async function replayOne(item: SyncQueueRecord): Promise<ReplayOneResult> {
+  const methodUpper = (item.method || '').toUpperCase();
+
+  if (methodUpper === 'DELETE') {
+    let verdict: DeleteVerdict;
+    try {
+      verdict = await resolveDelete(item);
+    } catch {
+      setOnline(false);
+      return { done: false, stop: true, error: 'Connexion perdue pendant la synchronisation' };
+    }
+    if (verdict.action === 'gone') {
+      return { done: true, stop: false, skipped: true };
+    }
+    if (verdict.action === 'server-newer' && verdict.server) {
+      await writeMutationToCache({ url: item.url, method: 'PUT', payload: verdict.server });
+      await logConflitSuppressionIgnoree(item, verdict.server);
+      return { done: true, stop: false, skipped: true };
+    }
+  }
+
   const check = await isServerNewer(item);
   if (check.newer && check.server) {
     await writeMutationToCache({ url: item.url, method: item.method, payload: check.server });
@@ -453,6 +563,12 @@ async function replayOne(item: SyncQueueRecord): Promise<ReplayOneResult> {
 
     if (skipableAsAlreadyApplied(item, status, message)) {
       return { done: true, stop: false };
+    }
+
+    // course restreinte : l'enregistrement a été supprimé entre le pré-check
+    // et la relecture — l'objectif « supprimé » est atteint
+    if (status === 404 && methodUpper === 'DELETE') {
+      return { done: true, stop: false, skipped: true };
     }
 
     await db.syncQueue.update(item.id, { status: 'failed', error: message });

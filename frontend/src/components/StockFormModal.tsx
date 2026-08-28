@@ -64,6 +64,7 @@ export default function StockFormModal({
   const [cout, setCout] = useState<number>(0);
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [fournisseur, setFournisseur] = useState('');
+  const [fournisseurErreur, setFournisseurErreur] = useState(false);
   const [stockError, setStockError] = useState<string | null>(null);
 
   const sousTypesDisponibles = useMemo(
@@ -83,6 +84,7 @@ export default function StockFormModal({
     setCout(0);
     setDate(new Date().toISOString().slice(0, 10));
     setFournisseur('');
+    setFournisseurErreur(false);
     setStockError(null);
 
     if (initialSens === 'sortie') {
@@ -117,9 +119,14 @@ export default function StockFormModal({
   }, [typeStock, sousTypesDisponibles, sousType, sens, stocks]);
 
   const canSubmit = quantite > 0 && !(sens === 'sortie' && quantite > stock);
+  const fournisseurInvalide = sens === 'entree' && fournisseur.trim() === '';
 
   const handleSubmit = async () => {
     if (!canSubmit) return;
+    if (sens === 'entree' && fournisseur.trim() === '') {
+      setFournisseurErreur(true);
+      return;
+    }
     setSubmitting(true);
     try {
       await onSubmit({
@@ -325,19 +332,28 @@ export default function StockFormModal({
               </Box>
               {sens === 'entree' && (
                 <Box flex={1}>
-                  <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.2">Fournisseur</Text>
+                  <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.2">
+                    Fournisseur <Text as="span" color="danger.1">*</Text>
+                  </Text>
                   <Input
                     placeholder="Fournisseur"
                     value={fournisseur}
-                    onChange={(e) => setFournisseur(e.target.value)}
+                    onChange={(e) => {
+                      setFournisseur(e.target.value);
+                      if (fournisseurErreur) setFournisseurErreur(false);
+                    }}
                     bg="surface.2"
-                    borderColor="border.1"
+                    borderColor={fournisseurErreur && fournisseurInvalide ? 'danger.1' : 'border.1'}
                     size={{ base: "md", md: "sm" }}
                     borderRadius="md"
                   />
                 </Box>
               )}
             </HStack>
+
+            {fournisseurErreur && fournisseurInvalide && (
+              <Text color="danger.1" fontSize="xs">Le fournisseur est obligatoire pour un achat.</Text>
+            )}
 
             {stockError && (
               <Text color="danger.1" fontSize="xs">{stockError}</Text>

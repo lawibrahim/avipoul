@@ -861,7 +861,7 @@ export default function Ventes() {
         </Box>
       )}
 
-      {filteredVentes.length > 0 && (
+      {filteredVentes.length > ITEMS_PER_PAGE && (
         <HStack justify="space-between" borderTop="1px solid" borderColor="border.1" spacing={6} pt={4}>
           <Pagination currentPage={currentPage} totalPages={totalPages} onPageChange={setCurrentPage} />
           <Text fontSize="sm" color="text.3">

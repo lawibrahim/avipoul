@@ -427,41 +427,42 @@ export default function Parametrage() {
                 </SimpleGrid>
               </Box>
 
-              <HStack justify="flex-end">
-                <Button
-                  bg="accent.1"
-                  color="gray.900"
-                  _hover={{ bg: 'accent.2' }}
-                  onClick={async () => {
-                    setSavingRemises(true);
-                    try {
-                      await remisesService.setRemiseMode(remiseMode);
-                      await Promise.all([
-                        ...Object.entries(remisesTypeClient).map(([type, pct]) =>
-                          remisesService.updateRemiseTypeClient(type, pct)
-                        ),
-                        ...remisesVolume.map((r) =>
-                          remisesService.updateRemiseVolume(r.seuil_min, r.seuil_max, r.remise_pct)
-                        ),
-                      ]);
-                      toast.success('Remises sauvegardées avec succès');
-                    } catch {
-                      toast.error('Erreur lors de la sauvegarde des remises');
-                    } finally {
-                      setSavingRemises(false);
-                    }
-                  }}
-                  isLoading={savingRemises}
-                  fontWeight="bold"
-                  size={{ base: "md", md: "sm" }}
-                >
-                  Sauvegarder les remises
-                </Button>
-              </HStack>
             </>
           )}
         </CardBody>
       </Card>
+
+      <HStack justify="flex-end">
+        <Button
+          bg="accent.1"
+          color="gray.900"
+          _hover={{ bg: 'accent.2' }}
+          onClick={async () => {
+            setSavingRemises(true);
+            try {
+              await remisesService.setRemiseMode(remiseMode);
+              await Promise.all([
+                ...Object.entries(remisesTypeClient).map(([type, pct]) =>
+                  remisesService.updateRemiseTypeClient(type, pct)
+                ),
+                ...remisesVolume.map((r) =>
+                  remisesService.updateRemiseVolume(r.seuil_min, r.seuil_max, r.remise_pct)
+                ),
+              ]);
+              toast.success('Remises sauvegardées avec succès');
+            } catch {
+              toast.error('Erreur lors de la sauvegarde des remises');
+            } finally {
+              setSavingRemises(false);
+            }
+          }}
+          isLoading={savingRemises}
+          fontWeight="bold"
+          size={{ base: "md", md: "sm" }}
+        >
+          Sauvegarder les remises
+        </Button>
+      </HStack>
 
       <Card bg="surface.1" borderColor="border.1" borderWidth="1px">
         <CardBody>

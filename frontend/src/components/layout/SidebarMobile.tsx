@@ -162,7 +162,7 @@ function SidebarNav() {
       label: 'RAPPORTS',
       items: [
         { icon: <FiAlertTriangle />, label: 'Risques', path: '/risques', roles: ['admin', 'employe'] },
-        { icon: <FiFileText />, label: 'Bilans', path: '/bilans', roles: ['admin', 'comptable'] },
+        { icon: <FiFileText />, label: 'Rapports', path: '/rapports', roles: ['admin', 'comptable'] },
       ],
     },
   ];

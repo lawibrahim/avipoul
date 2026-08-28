@@ -1,6 +1,7 @@
 import { Box, Button, HStack, VStack, Text, Modal, ModalOverlay, ModalContent, ModalHeader, ModalFooter, ModalBody, ModalCloseButton } from '@chakra-ui/react';
 import { UserAvatar } from '../utils/Avatars';
 import { useNavigate } from 'react-router-dom';
+import pkg from '../../package.json';
 
 interface ProfilModalProps {
   isOpen: boolean;
@@ -60,6 +61,13 @@ export default function ProfilModal({ isOpen, onClose, user }: ProfilModalProps)
               <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.3" fontWeight="medium">Mis à jour le</Text>
               <Text color="text.2" fontSize={{ base: "sm", md: "ms" }}>
                 {user?.updated_at ? new Date(user.updated_at).toLocaleDateString('fr-FR') : '—'}
+              </Text>
+            </Box>
+
+            <Box>
+              <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.3" fontWeight="medium">Version</Text>
+              <Text color="accent.1" fontSize={{ base: "sm", md: "ms" }} fontWeight="bold" fontFamily="Geist Mono, monospace">
+                v{pkg.version}
               </Text>
             </Box>
           </VStack>
