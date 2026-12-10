@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiParam } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -32,11 +33,13 @@ export class RisquesController {
     return this.risquesService.findActifs();
   }
 
+  @ApiParam({ name: 'id', description: 'ID du risque' })
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.risquesService.findOne(id);
   }
 
+  @Roles('admin', 'comptable')
   @Post()
   create(
     @Body() dto: CreateRisqueDto,
@@ -46,6 +49,7 @@ export class RisquesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du risque' })
   @Put(':id')
   update(
     @Param('id') id: string,
@@ -56,6 +60,7 @@ export class RisquesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du risque' })
   @Delete(':id')
   remove(@Param('id') id: string) {
     return this.risquesService.remove(id);

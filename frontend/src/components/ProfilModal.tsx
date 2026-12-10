@@ -2,11 +2,12 @@ import { Box, Button, HStack, VStack, Text, Modal, ModalOverlay, ModalContent, M
 import { UserAvatar } from '../utils/Avatars';
 import { useNavigate } from 'react-router-dom';
 import pkg from '../../package.json';
+import type { User } from '../services/auth.service';
 
 interface ProfilModalProps {
   isOpen: boolean;
   onClose: () => void;
-  user: any;
+  user: User | null;
 }
 
 export default function ProfilModal({ isOpen, onClose, user }: ProfilModalProps) {

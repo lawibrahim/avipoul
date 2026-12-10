@@ -5,7 +5,6 @@ import {
   Button,
   Card,
   CardBody,
-  Center,
   Heading,
   HStack,
   Icon,
@@ -108,31 +107,33 @@ export default function Cloture() {
   const toast = useAppToast();
   const toastStatutAfficheRef = useRef(false);
 
-  const loadData = useCallback(async () => {
-    if (!id) return;
-    try {
-      const [s, cycle] = await Promise.all([
-        cyclesService.verificationCloture(id),
-        cyclesService.getById(id).catch(() => null),
-      ]);
-      setSummary(s);
-      if (cycle?.poids_moyen_final_kg != null) {
-        setPoidsFinalInput(String(cycle.poids_moyen_final_kg));
-      }
-      if (toastStatutAfficheRef.current) return;
-      if (s.statut === 'cloture') {
-        toastStatutAfficheRef.current = true;
-        toast.info('Ce cycle est déjà clôturé. Consultez son bilan dans la page Bilans.');
-      } else if (s.cloturable) {
-        toastStatutAfficheRef.current = true;
-        toast.info('Tout est en ordre — ce cycle peut être clôturé.');
-      }
-    } catch {
-      toast.error('Erreur lors du chargement du résumé du cycle');
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+  const loadData = useCallback(() => {
+    if (!id) return Promise.resolve();
+    return Promise.all([
+      cyclesService.verificationCloture(id),
+      cyclesService.getById(id).catch(() => null),
+    ])
+      .then(([s, cycle]) => {
+        setSummary(s);
+        if (cycle?.poids_moyen_final_kg != null) {
+          setPoidsFinalInput(String(cycle.poids_moyen_final_kg));
+        }
+        if (toastStatutAfficheRef.current) return;
+        if (s.statut === 'cloture') {
+          toastStatutAfficheRef.current = true;
+          toast.info('Ce cycle est déjà clôturé. Consultez son bilan dans la page Bilans.');
+        } else if (s.cloturable) {
+          toastStatutAfficheRef.current = true;
+          toast.info('Tout est en ordre — ce cycle peut être clôturé.');
+        }
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement du résumé du cycle');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [id, toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 

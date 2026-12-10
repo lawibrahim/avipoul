@@ -38,7 +38,7 @@ import { FiArrowLeft, FiPlus, FiDownload, FiEye, FiChevronDown } from 'react-ico
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip as RechartsTooltip, ResponsiveContainer } from 'recharts';
 import { clientsService, Client, ClientVente } from '../services/clients.service';
 import { cyclesService, Cycle } from '../services/cycles.service';
-import { ventesService, CreateVentePayload, CategorieProduit } from '../services/ventes.service';
+import { ventesService, CreateVentePayload } from '../services/ventes.service';
 import { santeService, Mortalite } from '../services/sante.service';
 import { useAuth } from '../contexts/AuthContext';
 import { useAppToast } from '../components/AppToast';
@@ -94,36 +94,40 @@ export default function ClientDetail() {
     categorie_produit: 'poulet_vif',
   });
   const [submittingVente, setSubmittingVente] = useState(false);
-  const [venteError, setVenteError] = useState('');
+  const [, setVenteError] = useState('');
   const [showVenteErrorModal, setShowVenteErrorModal] = useState(false);
   const [venteErrorMessage, setVenteErrorMessage] = useState('');
   const [pdfLoading, setPdfLoading] = useState(false);
   const toast = useAppToast();
 
-  const loadData = useCallback(async () => {
-    if (!id) return;
-    try {
-      const [c, v, cycles] = await Promise.all([
-        clientsService.getById(id),
-        clientsService.getVentes(id),
-        cyclesService.getAll(),
-      ]);
-      setClient(c);
-      setVentes(v);
-      
-      const enCours = cycles.find((cycle) => cycle.statut === 'en_cours');
-      if (enCours) {
-        setCurrentCycle(enCours);
-        const m = await santeService.getByCycle(enCours.id);
-        setMortalites(m);
-        setVenteForm((prev) => ({ ...prev, cycle_id: enCours.id, client_id: id }));
-      }
-    } catch {
-      toast.error('Erreur lors du chargement des données');
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+  const loadData = useCallback(() => {
+    if (!id) return Promise.resolve();
+    return Promise.all([
+      clientsService.getById(id),
+      clientsService.getVentes(id),
+      cyclesService.getAll(),
+    ])
+      .then(([c, v, cycles]) => {
+        setClient(c);
+        setVentes(v);
+
+        const enCours = cycles.find((cycle) => cycle.statut === 'en_cours');
+        if (enCours) {
+          setCurrentCycle(enCours);
+          return santeService.getByCycle(enCours.id).then((m) => {
+            setMortalites(m);
+            setVenteForm((prev) => ({ ...prev, cycle_id: enCours.id, client_id: id }));
+          });
+        }
+        return undefined;
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement des données');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [id, toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 

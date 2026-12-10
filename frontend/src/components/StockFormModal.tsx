@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Box,
   Button,
@@ -65,7 +65,6 @@ export default function StockFormModal({
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [fournisseur, setFournisseur] = useState('');
   const [fournisseurErreur, setFournisseurErreur] = useState(false);
-  const [stockError, setStockError] = useState<string | null>(null);
 
   const sousTypesDisponibles = useMemo(
     () => (typeStock ? SOUS_TYPES[typeStock] || [] : []),
@@ -77,46 +76,36 @@ export default function StockFormModal({
     [stockDisponible, typeStock, sousType]
   );
 
-  useEffect(() => {
-    if (!isOpen) return;
-    setSens(initialSens);
-    setQuantite(0);
-    setCout(0);
-    setDate(new Date().toISOString().slice(0, 10));
-    setFournisseur('');
-    setFournisseurErreur(false);
-    setStockError(null);
-
-    if (initialSens === 'sortie') {
-      const typeDefaut = 'aliment';
-      const sousTypeAvecStock = trouverSousTypeAvecStock(stocks, typeDefaut);
-      setTypeStock(typeDefaut);
-      setSousType(sousTypeAvecStock);
-    } else {
+  const [prevResetKey, setPrevResetKey] = useState({ isOpen, initialSens, stocks });
+  if (prevResetKey.isOpen !== isOpen || prevResetKey.initialSens !== initialSens || prevResetKey.stocks !== stocks) {
+    setPrevResetKey({ isOpen, initialSens, stocks });
+    if (isOpen) {
+      setSens(initialSens);
+      setQuantite(0);
+      setCout(0);
+      setDate(new Date().toISOString().slice(0, 10));
+      setFournisseur('');
+      setFournisseurErreur(false);
       setTypeStock('aliment');
-      setSousType('demarrage');
+      setSousType(initialSens === 'sortie' ? trouverSousTypeAvecStock(stocks, 'aliment') : 'demarrage');
     }
-  }, [isOpen, initialSens, stocks]);
+  }
 
-  useEffect(() => {
-    if (sens === 'sortie' && quantite > stock) {
-      setStockError(`Stock insuffisant. Disponible : ${stock}`);
-    } else {
-      setStockError(null);
-    }
-  }, [quantite, sens, stock]);
+  const stockError = sens === 'sortie' && quantite > stock ? `Stock insuffisant. Disponible : ${stock}` : null;
 
-  useEffect(() => {
+  const [prevAdjustKey, setPrevAdjustKey] = useState({ typeStock, sens, stocks });
+  if (prevAdjustKey.typeStock !== typeStock || prevAdjustKey.sens !== sens || prevAdjustKey.stocks !== stocks) {
+    setPrevAdjustKey({ typeStock, sens, stocks });
     if (sens === 'sortie') {
       const st = trouverSousTypeAvecStock(stocks, typeStock);
-      if (st) setSousType(st);
+      if (st && st !== sousType) setSousType(st);
     } else {
       const first = sousTypesDisponibles[0];
       if (first && !sousTypesDisponibles.find((s) => s.value === sousType)) {
         setSousType(first.value);
       }
     }
-  }, [typeStock, sousTypesDisponibles, sousType, sens, stocks]);
+  }
 
   const canSubmit = quantite > 0 && !(sens === 'sortie' && quantite > stock);
   const fournisseurInvalide = sens === 'entree' && fournisseur.trim() === '';

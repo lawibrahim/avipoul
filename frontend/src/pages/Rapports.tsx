@@ -87,32 +87,33 @@ export default function Rapports() {
       })
       .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [toast]);
 
-  const loadData = useCallback(async () => {
-    if (!selectedCycleId) return;
-    setReportLoading(true);
-    try {
-      const [f, d, v, m, s, c] = await Promise.all([
-        cyclesService.getFinances(selectedCycleId),
-        depensesService.getByCycle(selectedCycleId),
-        ventesService.getByCycle(selectedCycleId),
-        santeService.getByCycle(selectedCycleId),
-        stocksService.getByCycle(selectedCycleId),
-        cyclesService.getById(selectedCycleId),
-      ]);
-      setFinances(f);
-      setDepenses(d);
-      setVentes(v);
-      setMortalites(m);
-      setStocks(s);
-      setSelectedCycle(c);
-    } catch {
-      toast.error('Erreur lors du chargement des données');
-    } finally {
-      setReportLoading(false);
-    }
-  }, [selectedCycleId]);
+  const loadData = useCallback(() => {
+    if (!selectedCycleId) return Promise.resolve();
+    return Promise.all([
+      cyclesService.getFinances(selectedCycleId),
+      depensesService.getByCycle(selectedCycleId),
+      ventesService.getByCycle(selectedCycleId),
+      santeService.getByCycle(selectedCycleId),
+      stocksService.getByCycle(selectedCycleId),
+      cyclesService.getById(selectedCycleId),
+    ])
+      .then(([f, d, v, m, s, c]) => {
+        setFinances(f);
+        setDepenses(d);
+        setVentes(v);
+        setMortalites(m);
+        setStocks(s);
+        setSelectedCycle(c);
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement des données');
+      })
+      .finally(() => {
+        setReportLoading(false);
+      });
+  }, [selectedCycleId, toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -128,7 +129,7 @@ export default function Rapports() {
     } finally {
       setHtmlLoading(false);
     }
-  }, [selectedCycleId]);
+  }, [selectedCycleId, toast]);
 
   useEffect(() => {
     if (htmlContent && showHtmlPreview && iframeRef.current) {

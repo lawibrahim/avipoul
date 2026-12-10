@@ -1,0 +1,65 @@
+- [2026-12-01 13:30:03] vague : review, security, visual_qa (BASELINE-AVIPOUL-001)
+- [2026-12-01 13:30:03] review déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:30:03] security déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:30:03] visual_qa déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:30:03] backend.txt TERMINÉ (BASELINE-AVIPOUL-001) -> appel de hadji [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 hadji 20261201-133003-00de]
+- [2026-12-01 13:30:03] backend.txt TERMINÉ (BASELINE-AVIPOUL-001) -> appel de hifadhui [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 hifadhui 20261201-133003-00dd]
+- [2026-12-01 13:30:03] backend.txt TERMINÉ (BASELINE-AVIPOUL-001) -> appel de zawadi [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 zawadi 20261201-133003-00dc]
+- [2026-12-01 13:32:35] visual_qa terminée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:37:43] review terminée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:44:09] security échouée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:44:09] convergence (2/3) : review OK, visual_qa OK, security ÉCHEC (timeout)
+- [2026-12-01 13:44:12] vague : rework_qa, security (BASELINE-AVIPOUL-001)
+- [2026-12-01 13:44:12] security déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:44:12] rework_qa déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:44:12] backend.txt TERMINÉ (BASELINE-AVIPOUL-001) -> appel de hifadhui [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 hifadhui 20261201-134412-00db]
+- [2026-12-01 13:44:12] qa.txt À COMPLÉTER (BASELINE-AVIPOUL-001) -> appel de bamse [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 bamse 20261201-134412-00da]
+- [2026-12-01 13:45:31] rework_qa terminée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:50:53] security échouée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:50:53] convergence (1/2) : rework_qa OK, security ÉCHEC
+- [2026-12-01 13:50:56] vague : review, security, visual_qa (BASELINE-AVIPOUL-001)
+- [2026-12-01 13:50:56] review déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:50:56] security déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:50:56] visual_qa déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:50:56] backend.txt TERMINÉ (BASELINE-AVIPOUL-001) -> appel de hadji [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 hadji 20261201-135056-00d9]
+- [2026-12-01 13:50:56] backend.txt TERMINÉ (BASELINE-AVIPOUL-001) -> appel de hifadhui [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 hifadhui 20261201-135056-00d8]
+- [2026-12-01 13:50:56] backend.txt TERMINÉ (BASELINE-AVIPOUL-001) -> appel de zawadi [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 zawadi 20261201-135056-00d7]
+- [2026-12-01 13:51:19] review terminée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:53:26] visual_qa terminée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:53:30] security échouée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:53:30] convergence (2/3) : review OK, visual_qa OK, security ÉCHEC
+- [2026-12-01 13:53:33] vague : rework_qa (BASELINE-AVIPOUL-001)
+- [2026-12-01 13:53:33] rework_qa déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-01 13:53:33] qa.txt À COMPLÉTER (BASELINE-AVIPOUL-001) -> appel de bamse [beam] (modèle opencode/beam-free) [session Sayrhazi BASELINE-AVIPOUL-001 bamse 20261201-135333-00d6]
+- [2026-12-01 13:54:05] rework_qa terminée pour BASELINE-AVIPOUL-001
+- [2026-12-06 10:52:23] vague : rework_qa (BASELINE-AVIPOUL-001)
+- [2026-12-06 10:52:23] rework_qa déclenchée pour BASELINE-AVIPOUL-001
+- [2026-12-06 10:52:23] qa.txt À COMPLÉTER (BASELINE-AVIPOUL-001) -> appel de bamse [subq-savant-1.4] (modèle opencode/subq-savant-1.4-free) [session Sayrhazi BASELINE-AVIPOUL-001 bamse 20261206-105223-0017]
+- [2026-12-06 10:53:09] rework_qa échouée pour BASELINE-AVIPOUL-001
+- [2026-12-06 10:53:12] vague : review, security, visual_qa (VERSIONING-001)
+- [2026-12-06 10:53:12] review déclenchée pour VERSIONING-001
+- [2026-12-06 10:53:12] security déclenchée pour VERSIONING-001
+- [2026-12-06 10:53:12] visual_qa déclenchée pour VERSIONING-001
+- [2026-12-06 10:53:12] backend.txt TERMINÉ (VERSIONING-001) -> appel de hadji [big-pickle] (modèle opencode/big-pickle) [session Sayrhazi VERSIONING-001 hadji 20261206-105312-0014]
+- [2026-12-06 10:53:12] backend.txt TERMINÉ (VERSIONING-001) -> appel de hifadhui [seaglass-alpha] (modèle opencode/seaglass-alpha-free) [session Sayrhazi VERSIONING-001 hifadhui 20261206-105312-0015]
+- [2026-12-06 10:53:12] backend.txt TERMINÉ (VERSIONING-001) -> appel de zawadi [big-pickle] (modèle opencode/big-pickle) [session Sayrhazi VERSIONING-001 zawadi 20261206-105312-0012]
+- [2026-12-06 10:55:38] visual_qa terminée pour VERSIONING-001
+- [2026-12-06 10:56:39] review terminée pour VERSIONING-001
+- [2026-12-06 10:59:37] security terminée pour VERSIONING-001
+- [2026-12-06 10:59:37] convergence (3/3) : review OK, security OK, visual_qa OK
+- [2026-12-07 08:39:08] vague : review, security, visual_qa (VERSIONING-002)
+- [2026-12-07 08:39:08] review déclenchée pour VERSIONING-002
+- [2026-12-07 08:39:08] security déclenchée pour VERSIONING-002
+- [2026-12-07 08:39:08] visual_qa déclenchée pour VERSIONING-002
+- [2026-12-07 08:39:08] backend.txt TERMINÉ (VERSIONING-002) -> appel de hadji [big-pickle] (modèle opencode/big-pickle) [session Sayrhazi VERSIONING-002 hadji 20261207-083908-0059]
+- [2026-12-07 08:39:08] backend.txt TERMINÉ (VERSIONING-002) -> appel de hifadhui [seaglass-alpha] (modèle opencode/seaglass-alpha-free) [session Sayrhazi VERSIONING-002 hifadhui 20261207-083908-005a]
+- [2026-12-07 08:39:08] backend.txt TERMINÉ (VERSIONING-002) -> appel de zawadi [big-pickle] (modèle opencode/big-pickle) [session Sayrhazi VERSIONING-002 zawadi 20261207-083908-005b]
+- [2026-12-07 08:42:11] security échouée pour VERSIONING-002
+- [2026-12-07 08:54:01] vague : security (VERSIONING-002)
+- [2026-12-07 08:54:01] security déclenchée pour VERSIONING-002
+- [2026-12-07 08:54:01] backend.txt TERMINÉ (VERSIONING-002) -> appel de hifadhui [seaglass-alpha] (modèle opencode/seaglass-alpha-free) [session Sayrhazi VERSIONING-002 hifadhui 20261207-085401-005c]
+- [2026-12-07 08:56:41] review.txt produit malgré le timeout pour VERSIONING-002.
+- [2026-12-07 08:56:41] review terminée pour VERSIONING-002
+- [2026-12-07 08:56:41] qa.txt produit malgré le timeout pour VERSIONING-002.
+- [2026-12-07 08:56:41] visual_qa terminée pour VERSIONING-002
+- [2026-12-07 08:56:41] convergence (2/3) : review OK, visual_qa OK, security ÉCHEC

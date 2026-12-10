@@ -6,7 +6,7 @@
 
 ### Système de Gestion Intégré — Exploitation Avicole de Poulets de Chair
 
-**Version 2.0.1** | Union des Comores
+**Version 2.3.0** | Union des Comores
 
 ---
 
@@ -159,7 +159,7 @@ AVIPOUL vérifie automatiquement les niveaux de stock et vous envoie une alerte 
 - **Monnaie utilisée** : KMF (Franc comorien)
 - **Langue** : Français
 - **Développeur** : Dahlawi Ibrahim Salim
-- **Version** : 2.0.1
+- **Version** : 2.3.0
 - **Licence** : Tous droits réservés
 - **Documentation technique** : [GUIDE-TECHNIQUE.md](GUIDE-TECHNIQUE.md)
 

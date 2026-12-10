@@ -1,8 +1,12 @@
-import { Controller, Get, Put, Body, UseGuards, Inject } from '@nestjs/common';
+import { Controller, Get, Put, Post, Body, UseGuards, Inject } from '@nestjs/common';
 import { RemisesService } from './remises.service.js';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { UpdateRemiseTypeClientDto } from './dto/update-remise-type-client.dto.js';
+import { UpdateRemiseVolumeDto } from './dto/update-remise-volume.dto.js';
+import { SetRemiseModeDto } from './dto/set-remise-mode.dto.js';
+import { CalculateRemiseDto } from './dto/calculate-remise.dto.js';
 
 @Controller('remises')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -21,13 +25,13 @@ export class RemisesController {
   }
 
   @Put('type-client')
-  async updateRemiseTypeClient(@Body() body: { type_client: string; remise_pct: number }) {
+  async updateRemiseTypeClient(@Body() body: UpdateRemiseTypeClientDto) {
     await this.remisesService.updateRemiseTypeClient(body.type_client, body.remise_pct);
     return { success: true };
   }
 
   @Put('volume')
-  async updateRemiseVolume(@Body() body: { seuil_min: number; seuil_max: number | null; remise_pct: number }) {
+  async updateRemiseVolume(@Body() body: UpdateRemiseVolumeDto) {
     await this.remisesService.updateRemiseVolume(body.seuil_min, body.seuil_max, body.remise_pct);
     return { success: true };
   }
@@ -38,13 +42,13 @@ export class RemisesController {
   }
 
   @Put('mode')
-  async setRemiseMode(@Body() body: { mode: 'type_client' | 'volume' | 'aucun' }) {
+  async setRemiseMode(@Body() body: SetRemiseModeDto) {
     await this.remisesService.setRemiseMode(body.mode);
     return { success: true };
   }
 
-  @Get('calculate')
-  async calculateRemise(@Body() body: { type_client: string; quantite: number }) {
+  @Post('calculate')
+  async calculateRemise(@Body() body: CalculateRemiseDto) {
     const remise = await this.remisesService.calculateRemise(body.type_client, body.quantite);
     return { remise_pct: remise };
   }

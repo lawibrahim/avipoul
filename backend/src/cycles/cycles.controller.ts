@@ -11,6 +11,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiParam } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -29,21 +30,25 @@ export class CyclesController {
     return this.cyclesService.findAll(statut);
   }
 
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id')
   findOne(@Param('id') id: string) {
     return this.cyclesService.findOne(id);
   }
 
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/stats')
   getStats(@Param('id') id: string) {
     return this.cyclesService.getStats(id);
   }
 
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/finances')
   getFinances(@Param('id') id: string) {
     return this.cyclesService.getFinances(id);
   }
 
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/performance')
   getPerformance(@Param('id') id: string) {
     return this.cyclesService.getPerformance(id);
@@ -62,6 +67,7 @@ export class CyclesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Patch(':id')
   update(
     @Param('id') id: string,
@@ -72,6 +78,7 @@ export class CyclesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Patch(':id/phase')
   updatePhase(
     @Param('id') id: string,
@@ -82,23 +89,27 @@ export class CyclesController {
   }
 
   @Roles('admin')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/verification-cloture')
   verifierCloture(@Param('id') id: string) {
     return this.cyclesService.verifierCloture(id);
   }
 
   @Roles('admin')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Post(':id/cloture')
   cloturer(@Param('id') id: string) {
     return this.cyclesService.cloturer(id);
   }
 
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/pesees')
   getPesees(@Param('id') id: string) {
     return this.cyclesService.getPesees(id);
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Post(':id/pesees')
   savePesee(
     @Param('id') id: string,
@@ -108,6 +119,8 @@ export class CyclesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
+  @ApiParam({ name: 'semaine', description: 'Numero de semaine' })
   @Delete(':id/pesees/:semaine')
   deletePesee(
     @Param('id') id: string,

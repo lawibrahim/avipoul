@@ -1,28 +1,31 @@
+import { lazy, Suspense } from 'react';
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from './contexts/AuthContext';
 import DashboardLayout from './components/layout/DashboardLayout';
+import PageLoading from './components/PageLoading';
 import Login from './pages/Login';
-import Cycles from './pages/Cycles';
-import CreateCycle from './pages/CreateCycle';
-import CycleDetail from './pages/CycleDetail';
-import Depenses from './pages/Depenses';
-import Parametrage from './pages/Parametrage';
-import Ventes from './pages/Ventes';
-import Clients from './pages/Clients';
-import ClientDetail from './pages/ClientDetail';
-import Dashboard from './pages/Dashboard';
-import Risques from './pages/Risques';
-import Stocks from './pages/Stocks';
-import ProduitsVeterinaires from './pages/ProduitsVeterinaires';
-import Sante from './pages/Sante';
-import Rapports from './pages/Rapports';
-import Cloture from './pages/Cloture';
-import Utilisateurs from './pages/Utilisateurs';
-import Validations from './pages/Validations';
-import RapportPreview from './pages/RapportPreview';
-import FacturePreview from './pages/FacturePreview';
-import FactureGroupeePreview from './pages/FactureGroupeePreview';
-import NotFound from './pages/NotFound';
+
+const Cycles = lazy(() => import('./pages/Cycles'));
+const CreateCycle = lazy(() => import('./pages/CreateCycle'));
+const CycleDetail = lazy(() => import('./pages/CycleDetail'));
+const Depenses = lazy(() => import('./pages/Depenses'));
+const Parametrage = lazy(() => import('./pages/Parametrage'));
+const Ventes = lazy(() => import('./pages/Ventes'));
+const Clients = lazy(() => import('./pages/Clients'));
+const ClientDetail = lazy(() => import('./pages/ClientDetail'));
+const Dashboard = lazy(() => import('./pages/Dashboard'));
+const Risques = lazy(() => import('./pages/Risques'));
+const Stocks = lazy(() => import('./pages/Stocks'));
+const ProduitsVeterinaires = lazy(() => import('./pages/ProduitsVeterinaires'));
+const Sante = lazy(() => import('./pages/Sante'));
+const Rapports = lazy(() => import('./pages/Rapports'));
+const Cloture = lazy(() => import('./pages/Cloture'));
+const Utilisateurs = lazy(() => import('./pages/Utilisateurs'));
+const Validations = lazy(() => import('./pages/Validations'));
+const RapportPreview = lazy(() => import('./pages/RapportPreview'));
+const FacturePreview = lazy(() => import('./pages/FacturePreview'));
+const FactureGroupeePreview = lazy(() => import('./pages/FactureGroupeePreview'));
+const NotFound = lazy(() => import('./pages/NotFound'));
 
 function ProtectedRoute() {
   const { token, loading } = useAuth();
@@ -48,7 +51,8 @@ function AdminRoute() {
 
 export default function App() {
   return (
-    <Routes>
+    <Suspense fallback={<PageLoading fillHeight />}>
+      <Routes>
       <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="/login" element={<Login />} />
       <Route element={<ProtectedRoute />}>
@@ -76,6 +80,7 @@ export default function App() {
         <Route path="/utilisateurs" element={<Utilisateurs />} />
       </Route>
       <Route path="*" element={<NotFound />} />
-    </Routes>
+      </Routes>
+    </Suspense>
   );
 }

@@ -135,20 +135,20 @@ export default function Ventes() {
       })
       .catch(() => toast.error('Erreur lors du chargement des données'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedCycle, toast, urlCycleId]);
 
-  const loadVentes = useCallback(async () => {
-    if (!selectedCycle) return;
-    setVentesLoading(true);
-    try {
-      const data = await ventesService.getByCycle(selectedCycle);
-      setVentes(data);
-    } catch {
-      toast.error('Erreur lors du chargement des ventes');
-    } finally {
-      setVentesLoading(false);
-    }
-  }, [selectedCycle]);
+  const loadVentes = useCallback(() => {
+    if (!selectedCycle) return Promise.resolve();
+    return ventesService
+      .getByCycle(selectedCycle)
+      .then(setVentes)
+      .catch(() => {
+        toast.error('Erreur lors du chargement des ventes');
+      })
+      .finally(() => {
+        setVentesLoading(false);
+      });
+  }, [selectedCycle, toast]);
 
   useEffect(() => { loadVentes(); }, [loadVentes]);
 
@@ -195,7 +195,7 @@ export default function Ventes() {
       });
       await loadVentes();
     } catch (err: unknown) {
-      console.error('Erreur création vente:', (err as any)?.response?.data);
+      console.error('Erreur création vente:', (err as { response?: { data?: unknown } })?.response?.data);
       toast.error(editingId ? 'Erreur lors de la modification' : "Erreur lors de l'ajout");
     } finally {
       setSubmitting(false);
@@ -315,7 +315,11 @@ export default function Ventes() {
     currentPage * ITEMS_PER_PAGE
   );
 
-  useEffect(() => { setCurrentPage(1); }, [searchClient, filterStatut]);
+  const [prevFilterKey, setPrevFilterKey] = useState({ searchClient, filterStatut });
+  if (prevFilterKey.searchClient !== searchClient || prevFilterKey.filterStatut !== filterStatut) {
+    setPrevFilterKey({ searchClient, filterStatut });
+    setCurrentPage(1);
+  }
 
   const totalVentesFiltered = filteredVentes
     .filter((v) => v.statut_paiement !== 'impaye')

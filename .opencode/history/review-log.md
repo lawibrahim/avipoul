@@ -1,0 +1,710 @@
+# Journal des reviews - AVIPOUL
+
+## Archive - BASELINE-AVIPOUL-001 (2026-12-01T13:36:09+00:00)
+
+Archivé le 2026-12-06 avant remplacement par la review VERSIONING-001.
+
+---
+
+task_id: BASELINE-AVIPOUL-001
+agent: reviewer
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-01T13:36:09+00:00"
+summary: Review qualité de la baseline AVIPOUL v2.2.0 : backend compile (typecheck OK), mais durcissement sécurité non tracé et risques runtime/logs à qualifier avant validation finale.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : BASELINE-AVIPOUL-001 (plan `INFORMATIF`, scope `backend`)
+- Version examinée : backend `2.2.0` (`backend/package.json`), rapport d'implémentation `.opencode/resume/backend.txt`
+- Auteur : Hadji (agent `reviewer` / rôle `reviewer`)
+- Date : 2026-12-01T13:36:09+00:00
+
+## Nature du travail
+
+Aucune implémentation fonctionnelle n'a été produite : le plan est `INFORMATIF`. La review porte sur l'état backend revendiqué par la baseline et sur le durcissement sécurité non commité présent dans l'arbre de travail (authentification, JWT, CORS, en-têtes de sécurité, filtre d'exceptions global, DTO de validation, annotations Swagger, scripts et CI). Aucun code n'a été modifié par cette review.
+
+## Vérifications réalisées
+
+1. `yarn --cwd backend typecheck` → succès (`tsc -p tsconfig.json --noEmit`, ~8,3 s), aucun erreur. Arbre backend compile avec les changements non commités.
+2. `yarn --cwd backend typecheck:scripts` → succès (~2,8 s). Les scripts TypeScript compilent.
+3. `git status` / `git diff --stat` : 26 fichiers modifiés + fichiers non suivis (`.github/workflows/security.yml`, `backend/scripts/patch-swagger.cjs`, nouveaux DTO, `backend/src/common/all-exceptions.filter.ts`, `scripts/`, `.opencode/`, etc.). Aucun commit ni réécriture d'historique effectué.
+4. Inspection des diffs et des nouveaux fichiers : `backend/src/main.ts`, `backend/src/common/all-exceptions.filter.ts`, `backend/src/auth/*` (module, service, stratégie, contrôleurs, DTO), `backend/src/remises/remises.controller.ts` et ses DTO, `backend/package.json`, `.gitignore`, `.github/workflows/security.yml`.
+5. Vérification de cohérence des dépendances : `@nestjs/swagger` ajouté à `backend/package.json` et présent dans `yarn.lock` ; retrait de la dépendance directe `multer` sans usage dans `backend/src` (usage transitif conservé via la plateforme Express).
+6. Vérification de l'ignore des fichiers sensibles : `scripts/.env.security` et `scripts/automation.yaml` bien ignorés par `.gitignore` (confirmé par `git check-ignore`).
+7. Lecture du rapport d'implémentation `backend.txt` et du plan `plan.txt` pour la traçabilité attendue.
+
+## Problèmes
+
+### HAUTE
+
+- **H1 — Durcissement sécurité non tracé par le plan (authentification, JWT, CORS, CSP, filtre d'exceptions, DTO).**
+  - Preuve : modifications non commitées touchant `backend/src/main.ts`, `backend/src/auth/*`, `backend/src/remises/*`, `backend/src/common/all-exceptions.filter.ts`, `backend/package.json`, `.github/workflows/security.yml`, `scripts/`, sans `task_id` `À IMPLÉMENTER` correspondant dans le plan.
+  - Impact : absence de traçabilité et de décision validée ; impossibilité d'auditer et de valider formellement ces changements. Le backend rapport qualifie déjà ce point en HAUTE.
+  - Correction recommandée : faire statuer Lawibrahim sur un `task_id` dédié `À IMPLÉMENTER`, puis audit par Hifadhui avant toute validation.
+
+- **H2 — `JWT_SECRET` sans valeur par défaut ni validation au démarrage.**
+  - Preuve : `backend/src/auth/auth.module.ts` (`secret: process.env.JWT_SECRET`) et `backend/src/auth/jwt.strategy.ts` (`secretOrKey: process.env.JWT_SECRET`) sans fallback.
+  - Impact : si la variable d'environnement est absente, la signature et la vérification JWT échouent à l'exécution, avec des erreurs peu explicites et un risque de démarrage partiellement fonctionnel. Comportement voulu pour la sécurité, mais non documenté côté déploiement.
+  - Correction recommandée : ajouter un contrôle de démarrage (fail-fast) explicite dans `bootstrap()` si `JWT_SECRET` est absent, et documenter la variable requise dans la documentation de déploiement.
+
+- **H3 — Journalisation de données sensibles lors de la connexion.**
+  - Preuve : `backend/src/auth/auth.service.ts` ligne ~86 logue `hashLength`, `hashPrefix` (7 premiers caractères du hash) et `dtoPasswordLength` via `AppLogger.auth`.
+  - Impact : exposition d'informations sensibles dans les journaux applicatifs (hash et longueur de mot de passe), même côté serveur. Risque accru si les logs sont agrégés ou partagés.
+  - Correction recommandée : retirer ces champs des journaux ; ne conserver que des informations non sensibles (email masqué, identifiant utilisateur, résultat booléen). À confirmer par l'audit Hifadhui.
+
+### MOYENNE
+
+- **M1 — Absence de suite de tests automatisés.**
+  - Preuve : aucun fichier `*.spec.ts` / `*.test.ts` sous `backend/src`, aucun script `test` dans `backend/package.json`.
+  - Impact : les vérifications se limitent à typecheck/lint/build ; les régressions fonctionnelles (auth, JWT, DTO, remises) ne sont pas détectables automatiquement.
+  - Correction recommandée : mettre en place a minima des tests unitaires sur `AuthService` (register/login/changePassword) et sur les DTO de validation.
+
+- **M2 — Origines CORS codées en dur.**
+  - Preuve : `backend/src/main.ts` liste `http://localhost:5173` et `http://192.168.1.15:5173`.
+  - Impact : risque d'omission d'origines valides en production ou d'exposition involontaire ; maintenance difficile selon l'environnement.
+  - Correction recommandée : rendre les origines configurables par variable d'environnement, avec une valeur par défaut de développement.
+
+- **M3 — Rôle utilisateur non contraint par enum dans `UpdateUtilisateurDto`.**
+  - Preuve : `backend/src/auth/dto/update-utilisateur.dto.ts` utilise `@IsString()` sans `@IsEnum(['admin','comptable','employe'])`, alors que la valeur est documentée comme enum Swagger.
+  - Impact : une valeur arbitraire peut être persistée dans le champ `role`, contournant la validation métier.
+  - Correction recommandée : ajouter `@IsEnum` cohérent avec les rôles existants.
+
+- **M4 — `GET /remises/calculate` utilise un corps de requête.**
+  - Preuve : `backend/src/remises/remises.controller.ts` déclare `@Get('calculate')` avec `@Body()`.
+  - Impact : pratique non standard ; certains clients/proxies ignorent le corps d'une requête GET, ce qui peut provoquer des échecs silencieux.
+  - Correction recommandée : passer les paramètres en query (`@Query`) ou changer la méthode en POST.
+
+- **M5 — Validation nullable de `seuil_max` dans `UpdateRemiseVolumeDto`.**
+  - Preuve : `backend/src/remises/dto/update-remise-volume.dto.ts` déclare `seuil_max!: number | null` avec `@IsOptional()` et `@IsNumber()`.
+  - Impact : selon le comportement de class-validator, une valeur `null` peut être rejetée par `@IsNumber()`, créant une régression pour les remises sans plafond.
+  - Correction recommandée : vérifier le comportement à l'exécution et, si nécessaire, utiliser `@IsOptional()` combiné à un validateur acceptant `null` (ou normaliser en `undefined`).
+
+- **M6 — Retrait de la dépendance directe `multer`.**
+  - Preuve : `backend/package.json` ne liste plus `multer`, alors que `yarn.lock` le conserve en transitif.
+  - Impact : faible à ce stade (typecheck OK et aucun import direct dans `backend/src`), mais risque latent si un module futur importe `multer` directement.
+  - Correction recommandée : confirmer l'absence d'usage direct (fait) et documenter la dépendance transitive, ou rétablir la dépendance explicite si des uploads sont prévus.
+
+- **M7 — Dette documentaire/versioning (point 3 de la baseline) non implémentée.**
+  - Preuve : `CHANGELOG.md`, `bump_version.js` et l'alignement `README.md`/`AVIPOUL.md` toujours absents/non alignés, explicitement conditionnés à une décision `À IMPLÉMENTER` distincte.
+  - Impact : traçabilité des versions et historique des changements incomplets.
+  - Correction recommandée : ouvrir une décision `À IMPLÉMENTER` dédiée si souhaité ; aucun code produit sans autorisation explicite.
+
+### FAIBLE
+
+- **F1 — Patch fragile de `@nestjs/swagger` via `postinstall`.**
+  - Preuve : `backend/scripts/patch-swagger.cjs` remplace une ligne précise dans `node_modules/@nestjs/swagger/dist/services/parameter-metadata-accessor.js`.
+  - Impact : le patch peut silencieusement ne plus s'appliquer lors d'une mise à jour de la dépendance, avec un avertissement uniquement.
+  - Correction recommandée : documenter la dépendance de version et surveiller lors des mises à jour.
+
+- **F2 — Motif `.gitignore` potentiellement trop large.**
+  - Preuve : `scripts/*-security*` ignore tout fichier dont le nom contient `-security`.
+  - Impact : risque de masquer par erreur des scripts légitimes futurs.
+  - Correction recommandée : restreindre le motif aux fichiers réellement générés (rapports, résultats de scan).
+
+- **F3 — Changements hors scope backend dans le même arbre non commité.**
+  - Preuve : modifications frontend (`frontend/package.json`, `frontend/yarn.lock`, `frontend/src/assets/img/logo.png`) et ajout de `.opencode/`/`AGENTS.md` présents dans `git status`, sans lien avec la baseline backend.
+  - Impact : mélange de périmètres dans l'arbre de travail ; traçabilité et revue plus difficiles.
+  - Correction recommandée : séparer les changements par périmètre lors de la validation (commits distincts) une fois autorisés.
+
+- **F4 — Politique de sécurité du contenu (CSP) permissive.**
+  - Preuve : `backend/src/main.ts` autorise `'unsafe-inline'` et `'unsafe-eval'` dans `script-src`.
+  - Impact : affaiblissement des protections XSS côté client consommant l'API ; à qualifier par l'audit sécurité.
+  - Correction recommandée : transférer ce point à Hifadhui pour durcissement selon le frontend réel.
+
+## Limites
+
+- Passe de vérification statique + typecheck uniquement : aucun serveur lancé, aucune recette fonctionnelle, aucune QA visuelle, aucun audit sécurité exécuté.
+- Les points « offline/sync », « backup planifié » et « charge multi-utilisateurs » restent incertains faute de recette réelle.
+- Le frontend n'a pas été vérifié dans cette passe (typecheck/lint/build non relancés) ; seuls des changements de dépendances mineurs sont observés.
+- La baseline elle-même est `INFORMATIF` : elle n'autorise aucune implémentation fonctionnelle.
+- Aucun secret, token ou donnée sensible n'a été lu ni exposé dans ce rapport ; `scripts/.env.security` n'a pas été ouvert.
+
+## Suite recommandée
+
+1. Faire statuer Lawibrahim sur le durcissement sécurité non commité : créer un `task_id` `À IMPLÉMENTER` dédié, puis audit par Hifadhui.
+2. Si souhaité, ouvrir une décision `À IMPLÉMENTER` pour le point 3 (CHANGELOG + `bump_version.js` + alignement documentaire).
+3. Planifier une recette ciblée offline/sync et backup pour lever les incertitudes restantes.
+4. Mettre en place des tests unitaires minimaux sur l'authentification et les DTO.
+
+## Verdict
+
+Review qualité **terminée avec réserves** : l'état déclaré est cohérent avec le code, le backend compile (typecheck OK), et les incertitudes ont été qualifiées. Aucune implémentation fonctionnelle réalisée (plan `INFORMATIF`). Le durcissement sécurité non commité hors plan et les risques runtime/logs restent à tracer et à auditer avant validation finale.
+
+---
+
+Rapport archiv\u00e9 : review.txt VERSIONING-001 (remplac\u00e9 par VERSIONING-002 le 2026-12-07)
+
+task_id: VERSIONING-001
+agent: reviewer
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-06T10:55:47+00:00"
+summary: bump_version.js conforme aux critères 1 à 6 (source CHANGELOG, cibles déclarées, --check/--dry-run, idempotence, erreurs explicites, README aligné à 2.2.0), mais deux mentions de version restent hors du périmètre du script (Swagger backend, Cargo.lock) et la puce « À implémenter » du CHANGELOG n'a pas été actualisée.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : VERSIONING-001 - Centralisation du versioning et script de bump
+- Version examinée : version applicative `2.2.0` (`CHANGELOG.md`, `backend/package.json`, `frontend/package.json`, `frontend/src-tauri/tauri.conf.json`, `frontend/src-tauri/Cargo.toml`, `README.md`)
+- Rapport d'implémentation : `.opencode/resume/backend.txt` (Bamse, `build-back`, statut `TERMINÉ`, `completed_at` 2026-12-06T10:52:39+00:00)
+- Auteur : Hadji (agent `reviewer`)
+- Date : 2026-12-06T10:55:47+00:00
+- Portée : qualité du script d'outillage, cohérence des versions, documentation. Aucun code source applicatif modifié par cette review.
+
+## Nature du travail examiné
+
+Création de `bump_version.js` à la racine (script Node.js autonome, sans dépendance npm) qui lit la version courante dans `CHANGELOG.md` (première section `## <version> - AAAA-MM-JJ` après `## Non publié`) et la propage à cinq cibles : `backend/package.json`, `frontend/package.json`, `frontend/src-tauri/tauri.conf.json`, la section `[package]` de `frontend/src-tauri/Cargo.toml` et les deux mentions de `README.md`. Modes `--check`/`--dry-run`, `--help`, gestion d'erreurs explicite et codes de sortie 0/1/2. Alignement réel de `README.md` de `2.0.1` à `2.2.0`.
+
+## Vérifications réalisées
+
+Exécutions et inspections rejouées par la review (hors dépôt pour les tests destructifs) :
+
+- Lecture complète de `bump_version.js` (339 lignes) : parsing CHANGELOG, cibles JSON, Cargo `[package]`, README, argumentaire, écriture différée après calcul de tous les résultats.
+- `node bump_version.js --check` sur l'arbre réel : cinq cibles `INCHANGE`, code de sortie `0`.
+- `node bump_version.js --help` : aide affichée, code de sortie `0`.
+- `git diff -- README.md` : seules les lignes 9 et 162 changent (`2.0.1` vers `2.2.0`), aucun autre texte ni conversion d'encodage. README en LF sans BOM, préservé.
+- Versions lues : `backend/package.json:4`, `frontend/package.json:5`, `frontend/src-tauri/tauri.conf.json:5`, `frontend/src-tauri/Cargo.toml:3` toutes en `2.2.0` ; `rust-version = "1.77.2"` intact ; `workflow.version` de `.opencode/sayrhazi.yaml` (`0.17.4`) intact et non modifié dans `git status`.
+- `CHANGELOG.md` : encodage UTF-8, en-tête `## Non publié` reconnu, section `## 2.2.0 - 2026-08-28` retenue par le motif du script.
+- Test de bump complet sur copie temporaire (`CHANGELOG.md` passé à `2.3.0`) : `--check` code `1` avec `A METTRE A JOUR` sur les cinq cibles ; application code `0` ; nouveau `--check` code `0` (`INCHANGE`) donc idempotence confirmée ; JSON réécrits valides (`JSON.parse`), `Cargo.toml` avec `rust-version` et sections dépendances inchangés, README à `2.3.0` sur les deux mentions.
+- Test de README mal formé (motif d'en-tête supprimé, copie temporaire) : erreur explicite `mention de version introuvable (en-tete)`, code `2`, aucune écriture partielle.
+- Recherche des autres mentions de version dans le dépôt : `git grep` sur `2.0.1|2.2.0` (hors `node_modules`, `yarn.lock`, `Cargo.lock`, `bamse-001.json`) ne renvoie que les cibles déjà alignées plus `backend/src/main.ts:77`.
+- `frontend/src-tauri/Cargo.lock` : suivi par git, non ignoré, contient `name = "avipoul" version = "2.2.0"`.
+- `git log`/`git status` : aucun commit, tag ou push nouveau ; `CHANGELOG.md` et `bump_version.js` encore non suivis, conformément au critère 6 du plan (aucun commit sans autorisation).
+- `.opencode/history/review-log.md` : ancien `review.txt` (BASELINE-AVIPOUL-001) archivé avant remplacement.
+
+## Problèmes
+
+### MOYENNE
+
+1. Version applicative codée en dur hors périmètre du script.
+   - Preuve : `backend/src/main.ts:77` contient `.setVersion('2.2.0')` (documentation Swagger). `git grep -E "2\.0\.1|2\.2\.0"` la retrouve ; elle n'apparaît pas dans les cinq cibles du script et `--check` ignore ce fichier.
+   - Impact : l'objectif du plan (« tous les fichiers du dépôt qui mentionnent cette version ») n'est pas atteint. Au prochain bump, Swagger affichera une version obsolète alors que `--check` déclarera tout aligné : faux sentiment de cohérence.
+   - Correction recommandée : soit ajouter une cible `backend/src/main.ts` avec motif explicite, soit supprimer la duplication en dérivant la version depuis `backend/package.json` (lecture JSON au démarrage), ce qui est préférable.
+
+2. `frontend/src-tauri/Cargo.lock` non couvert.
+   - Preuve : fichier suivi par git, non ignoré, contient `name = "avipoul"` / `version = "2.2.0"`, absent des cibles et du contrôle.
+   - Impact : après un bump de `Cargo.toml`, le verrou versionné reste à l'ancienne version jusqu'à un `cargo`/`tauri build` ; `--check` renvoie 0 malgré cette dérive.
+   - Correction recommandée : mettre à jour l'entrée `avipoul` du `Cargo.lock` (bloc `[[package]]` dont `name = "avipoul"`) ou, a minima, documenter explicitement cette limite et la resynchronisation par `cargo build`. Le plan ne listait pas cette cible : à trancher par l'architecte.
+
+### FAIBLE
+
+3. `CHANGELOG.md` conserve la puce « À implémenter (VERSIONING-001, Bamse) » dans `Non publié` alors que la tâche est livrée.
+   - Preuve : ligne 4 du CHANGELOG lue, reprise des limites du rapport backend.
+   - Impact : documentation de release contradictoire avec l'état réel ; le contrôle `integrated` requis par le plan ne peut pas être considéré comme propre.
+   - Correction recommandée : requalifier la puce en « Implémenté » lors de la prochaine décision documentaire, sans toucher à la section de version courante.
+
+4. Fragilité du parsing JSON sur l'indentation.
+   - Preuve : motif `^(\s{2}"version"...)/m` dans `updateJsonVersion`, qui suppose deux espaces d'indentation ; les trois cibles respectent aujourd'hui ce format.
+   - Impact : un reformatage JSON (4 espaces, minification) provoquerait un échec explicite (code 2), sans corruption. Acceptable, mais à documenter dans l'en-tête du script.
+
+5. Contrat machine du rapport d'implémentation dupliqué.
+   - Preuve : `.opencode/resume/backend.txt` contient deux blocs successifs, le second avec `agent: backend` alors que l'agent attendu est `build-back`.
+   - Impact : risque d'interprétation erronée par l'automatisation Sayrhazi (dernière valeur gagnante) ; traçabilité dégradée.
+   - Correction recommandée : un seul bloc machine, `agent: build-back`.
+
+6. Script non déclaré ni documenté.
+   - Preuve : `commands` de `.opencode/sayrhazi.yaml` ne mentionne pas le bump ; README et AGENTS n'y renvoient pas.
+   - Impact : découvrabilité limitée pour les prochaines tâches, risque de versions mises à jour manuellement.
+   - Correction recommandée : ajouter une entrée de commande (ex. `version:check` / `version:bump`) ou une note courte dans `AGENTS.md`, décision à valider par l'architecte.
+
+## Points conformes
+
+- Critère 1 : source unique `CHANGELOG.md`, `Non publié` ignoré, première section datée retenue, versions `2.2.0`/`0.2`/pré-release acceptées.
+- Critère 2 : les cinq cibles déclarées sont les seules écrites ; `Cargo.toml` limité à `[package]`.
+- Critère 3 : `workflow.version`, `rust-version`, versions de dépendances et scripts non touchés ; aucun autre fichier réécrit.
+- Critère 4 : `--check`/`--dry-run` renvoie 1 en cas de dérive sans écrire, 0 si aligné.
+- Critère 5 : `README.md` aligné à `2.2.0` (deux mentions), diff minimal vérifié.
+- Critère 6 : aucun commit, tag ou push.
+- Solidité : écriture différée (aucune écriture partielle si une cible échoue), JSON validé avant écriture, erreurs explicites, idempotence reproduite hors dépôt.
+
+## Recommandations
+
+- Traiter les points 1 et 2 avant d'annoncer que `CHANGELOG.md` est la source de vérité unique des versions ; sans cela la promesse reste partielle.
+- Actualiser la puce « À implémenter » du `CHANGELOG.md` (point 3).
+- Envisager d'intégrer `node bump_version.js --check` dans la CI (`.github/workflows/`) pour détecter la dérive en amont.
+- Corriger le double bloc machine du rapport backend pour les prochaines tâches.
+
+## Limites de la review
+
+- Revue statique et exécutions manuelles uniquement ; aucune suite de tests automatisés n'existe dans le dépôt.
+- Les tests destructifs ont été réalisés sur une copie temporaire hors dépôt ; l'arbre réel n'a pas été modifié.
+- Aucun `cargo build`, `tauri build` ou build frontend/backend complet rejoué : ces contrôles sont hors périmètre de la tâche de versioning.
+- Verdict de sécurité non rendu : conformément au workflow, l'audit revient à Hifadhui (contrôle `security`), notamment pour confirmer que le script n'écrit que ses cibles déclarées.
+- Le contrôle `integrated` du plan reste à réaliser ; cette review en couvre la partie qualité et les écarts de cohérence identifiés.
+
+## Verdict
+
+VALIDÉ AVEC RÉSERVES : le script satisfait les critères d'acceptation 1 à 6, l'alignement `2.2.0` est réel et l'idempotence est reproduite. Les réserves portent sur deux mentions de version hors périmètre (`backend/src/main.ts`, `frontend/src-tauri/Cargo.lock`) qui contredisent l'objectif de source de vérité unique, ainsi que sur la puce « À implémenter » non actualisée dans `CHANGELOG.md`.
+
+---
+
+Rapport archivé : review.txt VERSIONING-002 (remplacé par REMEDIATION-001 le 2026-12-07T11:26:58+00:00)
+
+task_id: VERSIONING-002
+agent: reviewer
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-07T08:51:06+00:00"
+summary: readCurrentVersion() lit la première section datée de CHANGELOG.md et détecte la version 2.3.0 sans exiger « Non publié » et sans écriture sur le dépôt réel, avec des réserves hors périmètre à traiter avant la propagation.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : VERSIONING-002 - Lecture de la version en première section datée
+- Version examinée : version applicative `2.3.0` relevée dans la première section de `CHANGELOG.md` (ligne 1) ; les cinq cibles restent en `2.2.0`, la propagation réelle n'étant pas autorisée par cette tâche (critère 9 du plan)
+- Rapport d'implémentation : `.opencode/resume/backend.txt` (Bamse, agent `build-back`, statut `TERMINÉ`, `completed_at` 2026-12-07T08:40:44+00:00), scope `backend`
+- Auteur : Hadji (agent `reviewer`)
+- Date : 2026-12-07T08:51:06+00:00
+- Portée : qualité de l'adaptation ciblée de `readCurrentVersion()` dans `bump_version.js` et cohérence avec les critères du plan. Aucun code source modifié par cette review.
+
+## Nature du travail examiné
+
+Réécriture de `readCurrentVersion()` (`bump_version.js`, lignes 71 à 110) pour lire la version dans la première section `## <version> - AAAA-MM-JJ` de `CHANGELOG.md`, la section `## Non publié` étant ignorée si elle est présente mais jamais exigée. En-tête du script corrigé en conséquence (ligne 6). Le reste du script (cibles de propagation, modes `--check`/`--dry-run`/`--help`, codes `0`/`1`/`2`, `VERSION_PATTERN`) est inchangé depuis VERSIONING-001.
+
+## Vérifications réalisées
+
+Exécutions et inspections de la review, sur le dépôt réel en lecture seule et sur copies temporaires supprimées après coup :
+
+- Lecture complète de `readCurrentVersion()` et de son contexte : balayage des lignes `## `, section exacte `Non publié` ignorée (ligne 91), première autre section exigée au format strict `## <version> - AAAA-MM-JJ` (ligne 95), validation par `VERSION_PATTERN` (lignes 102 à 105), aucun repli vers une section ultérieure.
+- Dépôt réel : `node --check bump_version.js` code `0` ; `node bump_version.js --check` affiche `Version courante : 2.3.0`, les cinq cibles `2.2.0 -> 2.3.0` en `A METTRE A JOUR`, code `1` (dérive) et non `2` ; `--dry-run` identique, code `1` ; `--help` code `0`. Empreintes SHA-256 de `CHANGELOG.md` et des cinq cibles identiques avant et après ces exécutions : aucune écriture.
+- Copie isolée temporaire (huit cas rejoués par la review, tous conformes) : sans `Non publié`, version `2.3.0` retenue et non `2.2.0` ; avec `Non publié` en tête, `2.3.0` retenue ; `Non publié` seul, erreur explicite code `2` sans version affichée ; première section mal formée avec suffixe (`2026-12-07x`) suivie de `2.2.0`, erreur `mal formee` code `2`, aucun repli ; première section sans date, code `2` ; version `invalide`, code `2` ; `CHANGELOG.md` vide, code `2` ; BOM `\uFEFF` et fins de ligne CRLF, `2.3.0` correctement lue.
+- Application sur une seconde copie temporaire : les cinq cibles déclarées passent en `2.3.0` (code `0`), un second `--check` renvoie `0` en `INCHANGE` (idempotence), `rust-version = "1.77.2"` et les versions de dépendances de `Cargo.toml` inchangées. Cette application n'a pas été faite sur le dépôt réel.
+- Versions réelles relues : `backend/package.json:4`, `frontend/package.json:5`, `frontend/src-tauri/Cargo.toml:3` et les deux mentions `README.md:9` et `README.md:162` toujours en `2.2.0` ; `workflow.version` (`0.17.4`, `.opencode/sayrhazi.yaml:5`) intact. Aucune propagation appliquée, conformément au critère 9.
+- Réserves héritées de VERSIONING-001 revérifiées : `backend/src/main.ts:77` contient toujours `.setVersion('2.2.0')` et `frontend/src-tauri/Cargo.lock:103-104` toujours `name = "avipoul"` / `version = "2.2.0"`.
+- Contrôles Sayrhazi non rejoués, repris du rapport de Bamse (lecture frugale : les fichiers applicatifs sont inchangés par cette tâche, seul le script racine est modifié) : `yarn --cwd backend typecheck` réussi, `yarn --cwd frontend typecheck` réussi, `yarn --cwd frontend build` réussi, `yarn --cwd frontend lint` en échec (56 erreurs et 78 avertissements) hors périmètre.
+- Ancien `review.txt` (VERSIONING-001) archivé dans `.opencode/history/review-log.md` avant remplacement.
+
+## Problèmes
+
+### MOYENNE
+
+1. Lint frontend global en échec, repris du rapport d'implémentation et non rejoué par la review.
+   - Preuve : rapport backend, lignes 77 et 92 (`yarn --cwd frontend lint` : 56 erreurs + 78 avertissements dans `frontend/`, aucun message ne pointe `bump_version.js`).
+   - Impact : le contrôle `integrated` requis par le plan ne peut pas être déclaré propre tant que le lint global est rouge. Aucun impact sur VERSIONING-002 : `bump_version.js` est à la racine et hors configuration ESLint frontend.
+   - Correction recommandée : traiter le lint frontend dans une tâche dédiée, explicitement séparée de VERSIONING-002.
+
+2. Réserves héritées de VERSIONING-001 toujours ouvertes : version codée en dur hors cibles du script.
+   - Preuve : `backend/src/main.ts:77` (`.setVersion('2.2.0')`, documentation Swagger) et `frontend/src-tauri/Cargo.lock:103-104` (`avipoul` en `2.2.0`), revérifiés lors de cette review ; absents des cinq cibles déclarées.
+   - Impact : hors périmètre de VERSIONING-002 (le plan impose « aucune nouvelle cible »), mais la promesse « `CHANGELOG.md` source de vérité unique » reste partielle : à la propagation `2.3.0`, `--check` déclarera tout aligné alors que Swagger et le verrou Cargo resteront en `2.2.0`.
+   - Correction recommandée : avant d'autoriser la propagation, dériver la version Swagger depuis `backend/package.json` ou ajouter la cible, et mettre à jour l'entrée `avipoul` du `Cargo.lock` ou documenter sa resynchronisation par `cargo build`. Décision à l'architecte.
+
+### FAIBLE
+
+3. Bloc contrat machine dupliqué dans le rapport d'implémentation.
+   - Preuve : `.opencode/resume/backend.txt` lignes 1 à 5 (`agent: build-back`) puis lignes 6 à 9 (`agent: backend`), `task_id`, statut et horodatage identiques. Déjà signalé pour VERSIONING-001, non corrigé.
+   - Impact : risque d'interprétation erronée par l'automatisation Sayrhazi (dernière valeur gagnante) ; traçabilité dégradée. Impact limité ici, les deux blocs étant par ailleurs identiques.
+   - Correction recommandée : un seul bloc machine, `agent: build-back`, pour les prochaines tâches.
+
+4. Puce « À implémenter » non actualisée dans `CHANGELOG.md`.
+   - Preuve : ligne 5, « À implémenter (VERSIONING-002, Bamse) », alors que la tâche est `TERMINÉ`.
+   - Impact : documentation contradictoire avec l'état réel. Le plan interdisait à Bamse de modifier `CHANGELOG.md` pour cette tâche ; l'actualisation relève du contrôle intégré.
+   - Correction recommandée : requalifier la puce en « Implémenté » lors de la décision documentaire suivante.
+
+5. Fragilité résiduelle du balayage des sections.
+   - Preuve : toute ligne `## ` autre que la section exacte `Non publié` (un espace, casse libre, ligne 91) est traitée comme la première section versionnée obligatoire ; un autre titre `## ` avant elle donnerait un code `2`. La date n'est validée qu'en format (`\d{4}-\d{2}-\d{2}`, ligne 95) : `2026-13-40` serait accepté.
+   - Impact : échec explicite et sûr (aucune écriture, aucune mauvaise version choisie), conforme aux critères 1 et 4, mais la convention de structure du `CHANGELOG.md` devient contraignante.
+   - Correction recommandée : documenter la convention en en-tête de `CHANGELOG.md` ; validation calendaire de la date seulement si un besoin réel apparaît.
+
+## Points conformes
+
+- Critère 1 : première section datée lue directement, `Non publié` non requis.
+- Critère 2 : `--check` réel conforme (`2.3.0`, code `1`, pas `2`).
+- Critère 3 : `2.2.0` ensuite présente mais jamais choisie à la place de `2.3.0`.
+- Critère 4 : section absente, mal formée ou version invalide : `BumpError`, code `2`, aucun repli silencieux vérifié sur cas isolés.
+- Critère 5 : `VERSION_PATTERN`, BOM, CRLF/LF, modes et codes préservés.
+- Critère 6 : `Non publié` absent ou présent, sans blocage ni détournement.
+- Critère 7 : en-tête corrigé (ligne 6), erreurs lignes 97 à 109 sans référence à un `Non publié` requis.
+- Critère 8 : aucune écriture en vérification sur le dépôt réel (empreintes inchangées) ; sur copie, cinq cibles seules modifiées, idempotence confirmée, `rust-version`, dépendances et `workflow.version` intacts.
+- Critère 9 : aucune propagation réelle, les cinq cibles sont toujours en `2.2.0`.
+
+## Recommandations
+
+- Ne pas autoriser la propagation `2.2.0` vers `2.3.0` sans traiter ou accepter explicitement la réserve 2 (Swagger et `Cargo.lock`).
+- Ouvrir une tâche dédiée pour le lint frontend (réserve 1) afin de rendre le contrôle `integrated` possible.
+- Corriger le bloc machine dupliqué pour les prochaines tâches backend (réserve 3) et actualiser la puce du `CHANGELOG.md` au contrôle intégré (réserve 4).
+
+## Limites de la review
+
+- Typechecks, build et lint repris du rapport de Bamse sans rejeu (lecture frugale) : seuls le script et les cas isolés de `readCurrentVersion()` ont été réexécutés.
+- Application de la propagation vérifiée uniquement sur copie temporaire, le dépôt réel devant rester en `2.2.0` (critère 9).
+- Verdict de sécurité non rendu : conformément au workflow, l'audit revient à Hifadhui (contrôle `security`). Aucun risque apparent nouveau n'est relevé ici : le changement ne touche que la lecture de `CHANGELOG.md`, les chemins d'écriture restent les constantes déclarées.
+- Les contrôles `security` et `integrated` du plan restent à réaliser.
+
+## Verdict
+
+VALIDÉ AVEC RÉSERVES : l'adaptation de `readCurrentVersion()` satisfait les neuf critères d'acceptation du plan, vérifiés par exécution sur le dépôt réel (lecture seule) et sur cas isolés (huit cas et application sur copie conformes, aucune écriture réelle). Les réserves sont hors périmètre de VERSIONING-002 : lint frontend rouge préexistant, réserves héritées Swagger et `Cargo.lock` à traiter avant toute propagation, bloc machine dupliqué et puce du `CHANGELOG.md` non actualisée.
+
+
+
+---
+
+Rapport archiv\u00e9 : review.txt REMEDIATION-001 du 2026-12-07T11:37:34+00:00 (CORRECTIONS N\u00c9CESSAIRES, remplac\u00e9 apr\u00e8s corrections HAUTE-1 et MOYENNE-1)
+
+task_id: REMEDIATION-001
+agent: reviewer
+status: CORRECTIONS NÉCESSAIRES
+completed_at: "2026-12-07T11:37:34+00:00"
+summary: Revue REMEDIATION-001 pour AVIPOUL 2.3.0 : corrections CRITIQUE, HAUTE, MOYENNE et FAIBLE largement conformes et versioning aligné, mais deux contrats utilisateur vérifiés restent bloquants.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : `REMEDIATION-001`
+- Version examinée : `2.3.0`
+- Scope : `fullstack`
+- Rapport d'implémentation : `.opencode/resume/fullstack.txt`
+- Étapes : frontend d'Ali `stage_status: TERMINÉ` ; backend de Bamse `stage_status: TERMINÉ`
+- Auteur : Hadji (agent `reviewer`)
+- Date système réelle : 2026-12-07T11:37:34+00:00
+- Ancien rapport : `VERSIONING-002`, intégralement archivé dans `.opencode/history/review-log.md` avant remplacement ; rapports précédents conservés
+- Aucun code source, script, test, donnée, commit, push ou tag modifié par cette review
+
+## Nature du travail examiné
+
+Revue qualité fullstack des corrections `REMEDIATION-001` livrées par Ali et Bamse pour AVIPOUL `2.3.0`. Ont été examinés les findings `CRITIQUE`, `HAUTE`, `MOYENNE`, `FAIBLE`, les contrats frontend/backend, les régressions, les contrôles exécutés, les tests, le versioning, la documentation versionnée et les réserves. Le périmètre du plan `REMEDIATION-001`, les règles `AGENTS.md`, `.opencode/sayrhazi.yaml`, les rapports `.opencode/resume/` et `.opencode/history/review-log.md` ont été relus. Les changements préexistants du dépôt sont préservés.
+
+## Vérifications réalisées
+
+### Contrôles rejoués par Hadji
+
+- `git status --short` : inspection de l'état, sans `checkout`, `restore`, `reset`, `stash`, `clean`, commit, push ou tag ; les modifications préexistantes et celles de Ali/Bamse sont présentes, aucune n'a été attribuée ni modifiée par cette review.
+- `git diff --check` : code `0` ; `git diff` ciblé sur auth, utilisateurs, remises, `main`, versioning, Tauri, `CHANGELOG`, README, paquets.
+- `sayrhazi check` : code `0`, `VALIDE avec 4 alerte(s)` ; schéma et workflow conformes ; alertes `review`, `security`, `visual_qa`, `integrated` `En attente`, à ne pas confondre avec le verdict Hadji `CORRECTIONS NÉCESSAIRES` ; aucune modification `plan.txt`.
+- `node --check bump_version.js` : code `0`.
+- `node bump_version.js --check` : code `0` ; `Version courante : 2.3.0` ; `backend/package.json`, `frontend/package.json`, `frontend/src-tauri/tauri.conf.json`, `frontend/src-tauri/Cargo.toml`, `README.md` tous `INCHANGE` / `déjà en 2.3.0`.
+- `node bump_version.js --dry-run` : code `0`, identique au `--check`, aucune écriture.
+- `node scripts/test-bump-version.js` : `29 contrôle(s) reussi(s), 0 echec(s)` ; le contrôle symlink imprime « privilèges insuffisants » sur cette machine et retourne sans rejouer l'assertion symlink ; les contrôles de confinement et de refus de cible symlink disponibles sont au vert.
+- `yarn --cwd backend typecheck` : code `0`, `tsc --noEmit`.
+- `yarn --cwd backend typecheck:scripts` : code `0`.
+- `yarn --cwd backend verify:security` : `20 contrôle(s) reussi(s), 0 echec(s)`, sans base ni logs disque pendant la vérification.
+- `yarn --cwd frontend typecheck` : code `0`.
+- `yarn --cwd frontend lint` : code `0` ; `0 erreur`, `7 avertissements` `react-refresh/only-export-components`, aucune règle désactivée, aucun `eslint-disable` ajouté.
+- `yarn --cwd frontend build` : code `0` ; build production sans alerte de chunk ; plus gros chunk `vendor-charts` `380,77 kB`, chunk principal `296,80 kB`, `vendor-ui` `263,86 kB`, `vendor-react` `161,26 kB` ; avertissement `No license field`, sans invention de licence. L'avertissement `No license field` de Yarn reste distinct d'un échec de lint ou de build.
+- Contrôle ciblé `ValidationPipe` + `UpdateUtilisateurDto`, `whitelist: true`, `forbidNonWhitelisted: true`, `transform: true`, sur le payload réel d'édition `Utilisateurs.tsx` : rejet `400` avec `property prenom should not exist`, `property telephone should not exist`, `property adresse should not exist`. Le contrôle échoue volontairement pour établir la régression.
+- Contrôle ciblé `ValidationPipe` + `RegisterDto`, payload `nom`, `email`, `mot_de_passe` sans `prenom`, puis `AuthService.register` avec double minimal : le DTO accepte l'absence de `prenom`, mais le service rejette `400` `Tous les champs obligatoires doivent être remplis`. Le contrôle échoue volontairement pour établir la contradiction interne.
+- Recherche de contrats : `RegisterDto`, `CreateUtilisateurDto`, `UpdateUtilisateurDto`, `AuthController`, `AuthService`, `UtilisateursController`, `Utilisateurs.tsx`, `auth.service.ts`, `utilisateurs.service.ts`, `remises.controller.ts`, `remises.service.ts`, `roles.guard.ts`, `jwt.strategy.ts`, `token-version.ts`, `main.ts`, `ChangePasswordDto`, `CreateCycleDto` concernés.
+- Recherche versioning : `CHANGELOG.md`, `bump_version.js`, `scripts/test-bump-version.js`, `backend/package.json`, `backend/src/main.ts`, `backend/yarn.lock`, `frontend/package.json`, `frontend/yarn.lock`, `frontend/src-tauri/Cargo.toml`, `frontend/src-tauri/Cargo.lock`, `frontend/src-tauri/tauri.conf.json`, `frontend/src/components/ProfilModal.tsx`, `README.md`, `AVIPOUL.md`, `.opencode/sayrhazi.yaml`, cibles `package-lock` / `Cargo.lock`, version `rust-version`, `workflow.version`.
+- Aucun fichier `package-lock.json`, `frontend/package-lock`, `backend/package-lock.json` ni autre `Cargo.lock` applicatif hors `frontend/src-tauri/Cargo.lock` relevé. Les occurrences `2.2.0` restantes dans `frontend/src-tauri/Cargo.lock` sont des paquets tiers (`icu_*`, etc.), pas le paquet `avipoul` ; `backend/yarn.lock` / `frontend/yarn.lock` ne sont pas des mentions de version applicative.
+- `cargo metadata --no-deps --format-version 1`, `git diff`, `node bump_version.js`, `node bump_version.js --check`, `node bump_version.js --dry-run`, `node bump_version.js` puis contrôles : exécutés ou relevés pour Bamse/Ali lors de l'implémentation ; Hadji n'a pas rejoué `node bump_version.js` en mode écriture, `cargo build`, `tauri build`, ni QA navigateur complète.
+- Aucune suite de tests automatisés de framework n'est déclarée dans `.opencode/sayrhazi.yaml` ; les contrôles exécutables `backend/scripts/verify-remediation.ts`, `scripts/test-bump-version.js`, typechecks, lint, build et contrôles ciblés ne sont pas présentés comme une suite Jest/Vitest. Aucun résultat de test ni rendu n'est inventé.
+
+## Corrections inspectées par gravité
+
+### CRITIQUE
+
+1. **Escalade de privilèges sur inscription publique - correction conforme.**
+   - Preuve : `RegisterDto` ne contient plus `role` ; `POST /auth/inscription` (`AuthController.register`) n'appelle pas de rôle fourni par le client ; `ValidationPipe.whitelist` + `forbidNonWhitelisted` rejette toute propriété `role` inconnue avec `400`.
+   - Preuve serveur : `AuthService.register(dto, requestedRole?)` force `requestedRole ?? DEFAULT_PUBLIC_ROLE` ; `DEFAULT_PUBLIC_ROLE = 'employe'` ; `isUserRole` contraint `admin`, `comptable`, `employe` ; plus aucun `dto.role`, plus aucun `dto.role || 'admin'`, plus aucun rôle arbitraire ; `User.role` par défaut `employe`.
+   - Chemin administratif séparé : `POST /utilisateurs`, protégé `JwtAuthGuard` + `RolesGuard` + `@Roles('admin')`, accepte `CreateUtilisateurDto`, dont `role` est `@IsOptional()` + `@IsIn(USER_ROLES)` ; `@IsIn` rejette `super-admin`, `root`, etc. ; `AuthService.register(dto, dto.role)` revalide `isUserRole`.
+   - Frontend : `RegisterPayload` ne contient que `nom`, `email`, `mot_de_passe` ; aucun `role` envoyé à `/auth/inscription` ; aucune inscription publique in-repo appelle `register()` ; la création admin `Utilisateurs` utilise `/utilisateurs`, menu fermé `admin`, `employe`, `comptable` ; champ `role` ne contourne pas les gardes serveur.
+   - Contrôles : `RegisterDto : role public refuse (whitelist)`, `register public : role force a employe`, `register admin : role transmis accepte`, `register : role invalide rejete cote service`, `CreateUtilisateurDto : role arbitraire rejete`, `CreateUtilisateurDto : role admin valide accepte`, `UpdateUtilisateurDto : role enum`, contrôle frontend Ali.
+   - Verdict : aucun `CRITIQUE` restant vérifié sur ce périmètre ; cela n'est pas un verdict sécurité Hifadhui.
+   - Problème restant : voir `HAUTE-1` et `MOYENNE-1`, corrections de contrats non bloquantes sécurité mais bloquantes pour la livraison.
+
+### HAUTE
+
+1. **`HAUTE-1` - `PATCH /utilisateurs/:id` : payload réel rejeté par `ValidationPipe`.**
+   - Preuve source : `frontend/src/pages/Utilisateurs.tsx` `handleSave`, mode édition, construit `{ nom, prenom, email, telephone, adresse, role }` ; `frontend/src/services/utilisateurs.service.ts` `update` accepte `nom`, `prenom`, `email`, `telephone`, `adresse`, `role`, `actif` ; les champs `prenom`, `telephone`, `adresse` sont rendus et modifiables.
+   - Preuve backend : `backend/src/auth/dto/update-utilisateur.dto.ts` déclare seulement `nom`, `email`, `role`, `actif`, avec `@IsOptional`, `@IsString`, `@IsEmail`, `@IsIn`, `@IsBoolean` sur les champs présents ; `role` est correctement contraint, mais `prenom`, `telephone`, `adresse` sont absents. `git diff` baseline ne montre pas d'ajout de ces champs ; Bamse n'a contraint que `role`.
+   - Preuve exécutable : `ValidationPipe.transform` appelé avec `metatype: UpdateUtilisateurDto`, `whitelist`, `forbidNonWhitelisted`, `transform`, et le payload réel renvoie `Bad Request` / `400` : `property prenom should not exist`, `property telephone should not exist`, `property adresse should not exist`. Ce n'est pas une déduction de rendu ; le contrat DTO et la construction du payload ont été confrontés. Aucun appel HTTP+base réel n'a été exécuté.
+   - Impact : le formulaire d'édition admin « Modifier l'utilisateur » reçoit un `400`, les modifications `nom`, `email`, `role`, `prenom`, `telephone`, `adresse` ne sont pas sauvegardées ; une mise à jour `PATCH` `role` seule resterait possible, mais le payload réel de la page échoue. Régression de contrat `PATCH utilisateur`, données utilisateur non actualisées ; violation de la règle « payload valide inchangé ». La correction ciblée `@IsIn` sur `role` ne suffit pas.
+   - Correction recommandée : trancher et tester un contrat unique. Recommandation préservant l'existant sans changement incompatible : ajouter au `UpdateUtilisateurDto` les champs `@IsOptional() @IsString() prenom`, `telephone`, `adresse`, conserver ou vérifier la persistance existante dans `AuthService.update`, synchroniser Swagger, et tester le payload exact réel `Utilisateurs.tsx`, plus cas `role` seul, `prenom`/`telephone`/`adresse`, `role` invalide, accès non admin, erreurs `400/401/403`, réponse inchangée. `AuthService.update` contient déjà les affectations `updateData.prenom`, `updateData.telephone`, `updateData.adresse` ; le blocage constaté est la validation DTO en amont. Solution alternative : retirer ces champs du payload frontend et ne pas les afficher/modifier, mais ne pas laisser UI et DTO divergents. Aucun champ nouveau n'a été ajouté par Hadji.
+2. **`HAUTE-2` - vulnérabilités npm backend résiduelles.**
+   - Preuve : `fullstack.txt`, Bamse finding `HAUTE` / point 5 ; `backend/package.json`, `backend/yarn.lock` ; résolutions ciblées `qs`, `proxy-addr`, `body-parser`, `multer`, `moment`, `uuid`, `lodash`, `js-yaml` ; audit `yarn --cwd backend audit --omit=dev` reporté `12` vulnérabilités contre `29` avant, `0 critical`, `4 high`, `8 moderate`, dont `file-type`, `@nestjs/core`, `brace-expansion`, `minimatch`, `glob`, restes déjà classés `MOYENNE`/`FAIBLE` par Bamse.
+   - Vérification Hadji : contrôles projet rejoués, mais `yarn audit` n'a pas été relancé ; classification définitive et revue sécurité reviennent à Hifadhui ; aucune acceptation explicite du propriétaire n'est présente dans `REMEDIATION-001`.
+   - Impact : le finding `HAUTE` original « vulnérabilités npm backend » est partiellement corrigé, pas déclaré entièrement éliminé ; `0 critical` ne signifie pas `0 high`. La condition du plan est « vulnérabilités traitées ou risque résiduel explicitement accepté par propriétaire avec preuve », non encore satisfaite. Aucune vulnérabilité concrète nouvelle n'est inventée par Hadji.
+   - Correction recommandée : inventaire versions et advisories `yarn audit --omit=dev`, `yarn audit`, lockfile, montées ciblées `file-type`, `@nestjs/core`, `@nestjs/*`, `sequelize`, `moment`, `proxy-addr`, `qs`, `body-parser`, `multer`, `brace-expansion`, `minimatch`, `glob` compatibles, `resolutions` seulement si justifiées ; pas `npm audit fix` destructif ; pas montée majeure Nest 11 ou `file-type` 21 sans décision propriétaire ; rejouer typecheck backend, build backend si applicable, contrôles auth/rapports/stocks/uploads ; soit obtenir acceptation explicite propriétaire avec preuve du risque résiduel. Montées `brace-expansion`/`minimatch`/`glob` d'outillage dev ne sont pas confondues avec exposition production.
+3. **Limitation de débit authentification - correction conforme.**
+   - Preuve : `@nestjs/throttler` `6.8.0` ; `ThrottlerModule.forRoot` ; `ThrottlerGuard` + `@Throttle` sur `POST /auth/connexion` `10/min/IP` et `POST /auth/inscription` `5/min/IP` ; ttl `60_000` ; réponse `429` prévue par contrat ; contrôles `AuthController : throttling sur connexion et inscription` rejoués.
+   - Correction vérifiée : limites strictes login/register, pas de secret dans configuration ; test HTTP throttling réel reste à couvrir par Hifadhui/Zawadi, non inventé.
+4. **`JWT_SECRET` - correction conforme.**
+   - Preuve : `requireEnv('JWT_SECRET')` en tête `bootstrap()` avant `NestFactory.create` ; absence ou valeur vide = `throw`, sortie `1` via `bootstrap().catch`, aucune valeur affichée ; aucun fallback restauré ; `JwtModule.register` et `JwtStrategy` lisent `process.env.JWT_SECRET`, jamais de valeur par défaut ; `computePasswordVersion` rejette `secret` absent ; contrôle `requireEnv : fail-fast si absent, valeur si present` rejoué.
+   - Correction vérifiée : documenter variable requise sans valeur ; test absence + présente ; valeur jamais affichée. Aucun secret lu ni reproduit dans ce rapport.
+5. **Données sensibles dans logs - correction conforme.**
+   - Preuve : plus de `hashLength`, `hashPrefix`, `dtoPasswordLength`, `mot_de_passe`, `password`, `password_hash`, `hash`, `token` journalisés dans `auth.service.ts` / `jwt.strategy.ts` ; événements ne conservent que `userId`, rôle, `actif`, `valid`, messages non sensibles ; emails retirés/masqués dans les événements auth inspectés ; `HttpLoggingInterceptor` ne journalise ni body ni headers ; `AllExceptionsFilter` réponses 4xx/5xx sans secret, logs serveur sanitizés côté findings.
+   - Recherche ciblée : aucune occurrence `hashLength`, `hashPrefix`, `dtoPasswordLength`, aucun `role: dto.role`, aucun `dto.role || 'admin'`, aucun `.setVersion('2.2.0')`, aucun `mot_de_passe` dans `backend/src/logger`.
+   - Correction vérifiée : suppression des champs sensibles, tests logs côté contrôles, revue Hifadhui restante.
+6. **Contrôle d'accès / IDOR - corrections conformes, revue sécurité restante.**
+   - Preuve : `JwtAuthGuard`, `RolesGuard`, `@Roles`, rôles `admin`, `comptable`, `employe`, `USER_ROLES`, routes sensibles. `stocks`, `produits-veterinaires`, `sante`, `vaccinations`, `notifications`, `recherche`, `conflits`, `jobs`, `sync`, `rapports`, `export`, `finances`, `clients`, `risques`, `parametrages`, `remises`, `validations`, `alertes`, `ventes`, `cycles`, `sync`, `stocks`, `notifications`, `sante`, `conflits` inspectés.
+   - Matrice vérifiée : `rapports` cycle PDF/HTML `admin` + `comptable` ; `export` cycles/clients/ventes `admin` + `comptable`, `donnees-brutes` `admin` ; `jobs` `admin` ; `stocks` suppressions `admin` + `comptable`, lectures métier aux trois rôles pour ne pas casser tableau de bord/ventes ; `remises` `admin` + `comptable` ; `validations` `admin` + `comptable` ; `finances` lectures `admin` + `comptable` + `employe`, mutations restreintes `admin` + `comptable`, `depenses/:id` `admin` + `comptable` ; `clients` lectures `admin` + `comptable` + `employe`, `:id`, `:id/ventes` et mutations `admin` + `comptable`.
+   - Contrôles rejoués : `Rapports`, `Export`, `Jobs`, `Stocks`, gardes/rôles `verify-remediation`. Contrôles déjà exécutés Bamse repris.
+   - Limite vérifiée : modèle mono-exploitation ; pas de colonnes `ownership` par utilisateur garanties pour filtrer « user A / user B » ou « cycle A / cycle B » sur toutes les données ; `@Roles` appliqués et/ou `ownership/cycle` là où schéma le permet ; `created_by` cycles existe mais aucun test user A/B réel rejoué. Toute restriction plus fine nécessite décision produit / migration, pas invention. Hifadhui rend le verdict sécurité.
+   - Aucune route ni donnée publique nouvelle ; `POST /remises/calculate` remplace `GET /remises/calculate`, correction listée dans le plan, payload `{ type_client, quantite }`, réponse `{ remise_pct }`, contrat payload inchangé, méthode frontend déjà `POST` ; aucun appel GET `remises/calculate` restant in-repo.
+7. **CORS / Swagger / CSP - corrections partielles, `MOYENNE` restante.**
+   - Corrigé vérifié : CORS `CORS_ORIGINS`, défaut dev `http://localhost:5173`, plus `192.168.1.15`, plus `app.enableCors()` permissif ; Swagger désactivé par défaut, `SWAGGER_ENABLED=true` requis, version `readAppVersion()` ; `setVersion(readAppVersion())`, version Swagger dérivée de `backend/package.json`, plus `.setVersion('2.2.0')` ; `script-src 'self'`, `unsafe-inline` et `unsafe-eval` retirés de `script-src`, `frame-ancestors 'none'`, headers sécurité.
+   - `MOYENNE-3` CSP détaillée sous `MOYENNE`.
+8. **Frontend lint global - correction conforme avec `FAIBLE`.**
+   - Original : `56 erreurs + 78 avertissements`. Rejoué : `0 erreur`, `7 avertissements`, code `0`. Aucun `eslint-disable`, aucune règle supprimée. Findings `FAIBLE-1` sous `FAIBLE`.
+9. **Frontend build / chunks - correction conforme avec `FAIBLE`.**
+   - Original : chunks `vendor-ui` `537,08 kB`, chunk principal `571,20 kB`. Rejoué : aucune alerte chunk ; `vendor-charts` `380,77 kB`, chunk principal `296,80 kB`, `vendor-ui` `263,86 kB`, `vendor-react` `161,26 kB`. `React.lazy` par route + `Suspense`, `PageLoading`, vendor chunks ; `chunkSizeWarningLimit` non relevé. `No license field`, `FAIBLE-2`.
+   - Rendu : observation Ali `/login` réelle, `0 erreur`, `2 avertissements` React Router future flags ; pages authentifiées non observées sans identifiants ; QA visuelle complète Zawadi, application Tauri non lancée. Build OK ne prouve pas rendu complet. Rendu / accessibilité / responsive ne sont pas rendus inventés par Hadji.
+10. **Version displayed / `ProfilModal`.**
+    - `ProfilModal.tsx` affiche `v{pkg.version}` depuis `frontend/package.json` ; version `2.3.0`. Aucune autre version codée en dur dans `frontend/src`. Versions historiques `V0.x` / `V1.x` dans `AVIPOUL.md` non réalignées sans tâche. Swagger relevant backend `readAppVersion`.
+
+### MOYENNE
+
+1. **`MOYENNE-1` - inscription `prenom` : DTO facultatif, service obligatoire.**
+   - Preuve : `RegisterDto.prenom` est `@IsOptional()` + `@IsString()`, `prenom?: string` ; `RegisterDto` exige `nom`, `email`, `mot_de_passe`, pas `prenom` ; `User.prenom` est `allowNull`, non `@IsNotEmpty` ; `AuthService.register` teste `!dto?.prenom` dans `Tous les champs obligatoires doivent être remplis`.
+   - Contrat : `POST /auth/inscription` ne doit pas rendre facultatif `prenom` obligatoire sans décision explicite ; `CreateUtilisateurDto extends RegisterDto` hérite du `@IsOptional`, mais le service applique la même exigence ; `Utilisateurs` permet un `prenom` vide ; `RegisterPayload` frontend minimal ne contient pas `prenom`, mais aucun appel in-repo public ne crée le conflit. Contrat plan liste `prenom` parmi champs entrants, sans rendre `nom`, `email`, `mot_de_passe`, `prenom`, `telephone`, `adresse` tous obligatoires ; les champs utilisateur non-secrets inchangés.
+   - Preuve exécutable : `ValidationPipe` accepte `{ nom, email, mot_de_passe }` sans `prenom`, puis `AuthService.register` rejette `400`. Avec `prenom`, contrôle `register public : role force a employe` passe ; contrôle `RegisterDto : inscription legitime sans role acceptee` ne teste pas `prenom` facultatif. `git diff` baseline montre que Bamse a ajouté `!dto?.prenom` ; le contrôle original du service n'exigeait que `email`, `mot_de_passe`, `nom`.
+   - Impact : inscription publique ou admin sans `prenom`, ou avec `prenom` vide, refusée malgré `@IsOptional` ; payloads auparavant valides peuvent régresser ; erreur `Tous les champs obligatoires...` ne reflète pas le schéma réel ; réponse `400` conservée pour champ invalide mais périmètre des champs requis change. Bloquant qualité de contrat à clarifier/corriger.
+   - Correction recommandée : retirer `!dto?.prenom` du contrôle `AuthService.register`, conserver `prenom` facultatif, `prenom: dto.prenom`, colonne nullable, tester inscription sans `prenom`, avec `prenom`, `prenom` vide, inscription légitime sans `role`, réponse sûre. Si `prenom` est en réalité obligatoire, changer `RegisterDto.prenom` en `@IsNotEmpty`, Swagger, contrat plan/frontend/clients et tester explicitement, au lieu de restriction silencieuse côté service. Ne pas changer seulement le type TypeScript.
+2. **`MOYENNE-2` - `UpdateUtilisateurDto.role`, cible original conforme ; contrat global utilisateur à corriger.**
+   - Preuve : `@IsOptional()` + `@IsIn(USER_ROLES)`, `role?: string`, `ApiPropertyOptional({ enum: USER_ROLES })`, `@IsIn(['admin','comptable','employe'])` équivalent via constante `USER_ROLES`, `AuthService.update` `isUserRole`, `@Roles('admin')`.
+   - `role` arbitraire rejeté, rôles `admin`, `comptable`, `employe` acceptés, accès admin requis, erreurs `400/401/403`, payload/réponse inchangés sinon. Le problème bloquant restant n'est pas `role`, mais `HAUTE-1` champs `prenom`, `telephone`, `adresse` envoyés et non déclarés.
+   - Correction recommandée : test `role` invalide `root`, `super-admin`, `administrator`, rôles valides, accès `employe` / `comptable`, absence `role`, `role` + `nom`, payload complet `Utilisateurs`. Synchroniser Swagger et type frontend `role: 'admin' | 'comptable' | 'employe'`, pas `string`, si contrat le permet.
+3. **`MOYENNE-3` - CSP permissive.**
+   - Preuve : `backend/src/main.ts` CSP sert `style-src 'self' 'unsafe-inline'`, `script-src 'self'`, `default-src 'self'`, `connect-src` localhost, `img-src`, `font-src`, `frame-ancestors` ; `unsafe-eval` retiré ; `unsafe-inline` sur `script-src` retiré. `frontend/src-tauri/tauri.conf.json` `app.security.csp = null`. Ali inventaire : aucun `eval(` ni `new Function`, aucun CDN/script externe, mais `<style>` inline `index.html`, Emotion/Chakra runtime styles imposent `style-src 'unsafe-inline'`. `fullstack.txt` signale CSP décision laissée Hifadhui/Zawadi ; `fullstack.txt` obsolète mention `unsafe-eval` sur scripts corrigée ici en faveur source backend actuelle. CSP actuellement vérifiée source, pas testée production.
+   - Impact : `style-src 'unsafe-inline'` reste une surface XSS/injection résiduelle ; `csp:null` Tauri désactive la protection bureau ; `script-src` désormais strict, mais objectif zéro `unsafe-inline` / `unsafe-eval`, nonces/hashes, production n'est pas atteint. Build/lint OK n'équivaut pas CSP effective. Sécurité verdict Hifadhui.
+   - Correction recommandée : inventaire scripts inline, styles inline, Emotion/Chakra, `index.html`, PDF, workers, CDN, besoins Tauri, Vite ; production `script-src 'self'` sans `unsafe-eval`, `style-src 'self'` + nonces/hashes ou `unsafe-inline` conservé consciemment pour styles si nécessaire avec preuve ; `style-src-attr` / `style-src-elem` si supportés ; tester app web + Tauri réel, pages concernées, rendu ; CSP `tauri.conf.json` non activée à l'aveugle. Aucun secret ajouté.
+4. **JWT revocation - correction conforme.**
+   - Preuve : `ChangePasswordDto` `mot_de_passe_actuel`, `nouveau_mot_de_passe`, `@MinLength(8)`, `@IsNotEmpty`, `@IsString` ; `PATCH /auth/profil/mot-de-passe` authentifié ; `AuthService.changePassword` vérifie `bcrypt.compare(currentPassword, user.password_hash)`, `bcrypt.hash(newPassword, 10)`, `user.update({ password_hash })`, réponse `{ message: 'Mot de passe modifié avec succès' }`, erreurs `400/401`, `UnauthorizedException('Mot de passe actuel incorrect')`, `NotFoundException` serveur ; aucun log secret.
+   - Révocation : `signToken` inclut claim `pwd`, `computePasswordVersion(JWT_SECRET, user.password_hash)`, `HMAC-SHA256` tronqué 16 caractères hex, `passwordVersionMatches` `timingSafeEqual`, `JwtStrategy.validate` recalcule `currentVersion`, rejette ancien token `pwd`, token sans empreinte, token `pwd` invalide, compte inactif, user absent ; changement mot de passe change `password_hash`, donc anciens tokens revocation immédiate ; pas de `password_changed_at`, pas de liste de révocation, pas de migration, forme externe token `token` + `utilisateur` inchangée, forme JWT interne augmentée `pwd`.
+   - Contrôles rejoués : `empreinte ...`, `JwtStrategy : token courant accepte`, `ancien token ... rejete`, `token sans empreinte rejete`. Changement mot de passe réel HTTP/base non rejoué ; pas de test de tous les tokens émis avant changement contre base réelle inventé.
+5. **Filtre d'exceptions - correction conforme.**
+   - Preuve : `AllExceptionsFilter` `@Catch()`, `randomUUID()`, `GENERIC_MESSAGE = 'Erreur interne du serveur'`, statut `500`, erreurs `HttpException` `<500` messages utiles conservés (`string` ou `message`, `.toString()`, arrays joints par virgules), erreurs `5xx` génériques, pas stack/secret dans réponse, pas détail interne, `errorId` non prévisible UUID, logs serveur corrélés `[errorId]`, `request.method`, `request.url`, `status`, `exception.message`, `exception.stack`, pas `errorId = Date.now().toString(36)`.
+   - Contrôles rejoués : `filtre : erreur interne generique + errorId UUID imprevisible`, `filtre : message 4xx conserve`. Correction verdict sécurité Hifadhui.
+6. **Tests automatisés - contrôles ajoutés, couverture restante.**
+   - Correction vérifiée : `backend/scripts/verify-remediation.ts`, `yarn --cwd backend verify:security`, `20` contrôles `AuthService` inscription rôle forcé, DTO public/admin/update, JWT revocation, `AllExceptionsFilter`, `requireEnv`, `RolesGuard`, `Rapports`, `Export`, `Jobs`, `Stocks`, `ThrottlerGuard`, `@Throttle`; `scripts/test-bump-version.js`, `29` contrôles `CHANGELOG`, sections, dates, BOM, CRLF/LF, `Non publié`, injection invalide, Cargo fidélité, EOL, atomicité, rollback, sandbox, symlink/confinement si privilèges, idempotence ; typecheck backend + scripts + frontend, lint, build.
+   - `MOYENNE-4` Couverture incomplète : pas de suite framework projet déclarée ; contrôles ciblés ne remplacent pas tests HTTP réels + base. Manquants ou non prouvés : `AuthService.login`, `register` sans `prenom`, `changePassword`, CORS `CORS_ORIGINS`, Swagger `readAppVersion`, `PATCH /utilisateurs` payload complet, `POST /utilisateurs`, `PATCH` `role` + champs, remises réelle, IDOR utilisateur A/B cycle A/B, ownership, login réel, throttling HTTP réel, JWT changement mot de passe + anciens tokens contre persistance, `AllExceptionsFilter` sérialisation réelle, version Swagger exposée `SWAGGER_ENABLED`, build backend si applicable, rendu authentifié, Tauri.
+   - Preuve : `backend/scripts/verify-remediation.ts` ne contient pas `login`, `changePassword`, CORS, Swagger, test IDOR cross-user, test `prenom`, test payload complet `UpdateUtilisateurDto`; `scripts/test-bump-version.js` teste `bump_version.js`, pas contrats Nest. `fullstack.txt` Bamse « pas test d'intégration HTTP/base ».
+   - Impact : contrôles projet au vert n'excluent pas les deux régressions `HAUTE-1`, `MOYENNE-1`, ni risques résiduels ; une revue qualité ne peut pas inventer `VALIDÉ`.
+   - Correction recommandée : ajouter tests unitaires `login`, `register`, `changePassword`, DTO, validation pipe exacte, service `update`, `AllExceptionsFilter`, CORS, Swagger version, permissions IDOR, contrôles `CRITIQUE/HAUTE/MOYENNE/FAIBLE`, tests `bump_version` déjà présents ; tests HTTP + base intégration séparés, sans données sensibles ; tests rendu Zawadi ; tests sécurité Hifadhui. Aucun test créé ou rejoué inventé.
+7. **Cargo / Tauri preservation - correction conforme.**
+   - `frontend/src-tauri/Cargo.toml` `[package].version = "2.3.0"`, `rust-version = "1.77.2"`, dépendances intactes, `tauri.conf.json` `version`, `Cargo.lock` paquet `avipoul` `2.3.0`, `Cargo.lock` autres `2.2.0` paquets tiers, `tauri` etc. `Cargo.toml`, `tauri.conf`, `README`, `CHANGELOG`, `AVIPOUL`, `workflow.version` `0.17.4`, `frontend`, `node_modules`, `dist`, `frontend/dist`, secrets non nettoyés. `Cargo.lock`, `Cargo.toml`, `tauri.conf`, `frontend/package`, README ne sont pas corrigés hors cibles. `node bump_version.js --check` code `0`.
+8. **Versioning `bump_version.js` - `FAIBLE` restants réels + corrections conformes.**
+   - `MOYENNE/FAIBLE` versioning correcté : `CHANGELOG.md` `## 2.3.0 - 2026-12-07`, hyphen simple, pas trait cadratin, date calendaire réelle `2026-12-07`, version `2.3.0`, version précédente `## 2.2.0 - 2026-08-28`, `2.3.0` propagé par `node bump_version.js`, `node bump_version.js --check`, `--dry-run`, `--help`, `node bump_version.js` idempotent, code `0` après propagation, `node --check`.
+   - Source + cibles déclarées `bump_version.js` : `backend/package.json`, `frontend/package.json`, `frontend/src-tauri/tauri.conf.json`, `frontend/src-tauri/Cargo.toml`, `README.md`, `CHANGELOG.md`, `AVIPOUL`, `Cargo`, `Tauri`, `README`, `CHANGELOG`, `AVIPOUL`, versions applicatives, `backend/src/main.ts`, `frontend/src-tauri/Cargo.lock`, `backend/yarn.lock`, `frontend/yarn.lock`, `package-lock`, `Cargo.lock`, `Cargo.toml`, `tauri.conf`, `frontend/package`, `README`. Cibles `bump_version.js` déclarées alignées ; cibles complémentaires vérifiées sans prétendre qu'elles sont réécrites par le script.
+   - `README.md` deux mentions `**Version 2.3.0**`, `**Version** : 2.3.0`. `CHANGELOG` puce « À implémenter » supprimée / remplacée « Implémenté » ; puce `VERSIONING-002`, puce `REMEDIATION-001`, `VERSIONING-002` `TERMINÉ`, `REMEDIATION-001` `À IMPLÉMENTER` plan non réécrit. `AVIPOUL.md` version applicative chiffrée absente.
+   - **13 - liens symboliques / confinement :** `resolveSafeTarget`, `ROOT`, `lstat`, symlink refusé composant par composant, `realpathSync`, `realpathSync(ROOT) + sep` équivalent `root + path.sep`, cible `CHANGELOG`, `ABS`, path `..`, absolu hors dépôt, racine, `ENOENT`, `realpathSync` conditionnel, `path.relative`, `path.resolve`, `path.sep`, hors dépôt rejeté. Contrôle `sandbox : cible symlink refusee` code disponible ; test `symlinkSync` imprime privilèges insuffisants sur cette machine ; `confinement : chemin hors depot refuse` passe. Pas de symlink créé ni supprimé dans le dépôt. `FAIBLE-3`.
+   - **14 - écritures atomiques :** `writeFileSync` remplacé pour les cibles par `writeAtomic`, fichier temporaire + `renameSync`, `fsync`, contenu `backup`, `applied` list, rollback `renameSync` / restauration des cibles déjà écrites, cleanup temporaire `unlinkSync`, ordre déterministe `ALL_TARGETS`, `CHANGELOG` non écrit, `results` calculés avant écriture, `renameSync` restauration, `fsync`. `node scripts/test-bump-version.js` `sandbox` `apply` + idempotence + injection `CHANGELOG invalide`, `29` contrôles ; test injection erreur au nième fichier côté Bamse relevé. `FAIBLE-3` symlink test résiduel, pas écriture non atomique restante.
+   - **15 - fidélité Cargo `[package].version` :** `updateCargoVersion`, section `[package]`, version `match`, remplacement de la valeur seule, commentaire inline, texte après quote, `version = "x"` simple, `version = 'x'`, `version = """x"""`, `version = x`, suffixe, EOL mixtes `\r\n` / `\n`, `\r`, BOM? Cargo BOM non revendiqué, `rust-version`, dépendances, autres sections, contenu non version, ligne non version, `version` déjà aligné, `version` reconstruite corrigée. `29` contrôles `Cargo`, tests commentaire, trailing, triple quotes, EOL mixtes, TOML, `rust-version`. Limite symlink test locale. `FAIBLE-3`.
+   - **16 - valeur invalide / injection contrôle / secrets logs :** `match[1]` invalide non reflété ; `BumpError('Version invalide dans CHANGELOG.md')`, message générique ou assainissement ANSI/contrôle/longueur/secrets ; `VERSION_PATTERN` borné ; rejet `\S+`, ANSI `ESC[31m`, `ESC[0m`, OSC, CR/LF, BOM ailleurs, Unicode, long, secret accidentel, injection JSON/Cargo/markdown/commande, `$&`, `$1`, `$'`, `$\``, `$$`, `${...}`, backtick, shell ; pas injection shell revendiquée. Contrôle `version invalide non refletee (injection ANSI/secret)`. Aucun secret dans ce rapport. `FAIBLE-3`.
+   - **17 - date `AAAA-MM-JJ` calendaire :** `isValidCalendarDate`, `Date` + recomposition `YYYY-MM-DD`, rejet `2026-99-99`, `2026-02-30`, `2026-13-01`, `2026-12-00`, `2025-02-29`, acceptation `2024-02-29`, mois `1..12`, jour `1..`, année `1`, rejection invalide. Contrôles `date invalide`, `rejete`, `bissextile`, `2026-02-30`, `2026-99-99`, `2026-13-01`, `2025-02-29`. Source changelog actuel `2026-12-07`. `FAIBLE-3`.
+   - **18 - format scan `CHANGELOG` :** `Non publié`, `Non publie`, casse, espaces finaux, présent/absent/ignoré, `###`, BOM début, CRLF/LF, sections malformées, version invalide, absente, autre titre `## `, blocs code ignorés, `\`\`\``, ` ``` ` contrôle. `Non publié`, si présent, ne provoque pas blocage ni détournement. `## Non publié` optionnel. Source `CHANGELOG`. `29` contrôles. `FAIBLE-3`.
+   - **19 - qualité documentation `CHANGELOG` :** puce `À implémenter (VERSIONING-002, Bamse)` absente ; `Implémenté (VERSIONING-002, Bamse)`, `Implémenté (REMEDIATION-001, Bamse)` ; `À implémenter` recherché et non restant ; `VERSIONING-002` `Raisonnement` antérieur remplacé par `REMEDIATION-001`, historique `plan-log`, `review-log`, `backend`, `frontend`, `fullstack`, `security`, `qa`, `history`, `features` conservé. `CHANGELOG`, `README`, `AVIPOUL`, `CHANGELOG` version vérifiés. `FAIBLE-3`.
+   - **20 - rapports Sayrhazi / traçabilité :** `.opencode/resume`, `.opencode/history`, `.opencode/features` conservés ; `.opencode/sayrhazi.yaml` non touché ; contrat machine `task_id`, `agent`, `status`, `completed_at`, `summary`, `title`, `scope`, `agents_required`, `controls_required`, `controls`, `stage_status`, `frontend`, `backend`, `build-front`, `build-back`, `reviewer`, `TERMINÉ`, `PROPOSÉ`, `VALIDÉ`, `CORRECTIONS NÉCESSAIRES`; `agent: backend` doublon `backend.txt` reporté corrigé par Bamse ; rapport `review.txt` unique `agent: reviewer`. Findings hors périmètre non effacés ; anciens reports `review.txt` archivés intégralement ; ce rapport `REMEDIATION-001`, version `2.3.0`, date réelle, verdict qualité. Condition fullstack `agents_required: [build-back, build-front]`, contrôles `review`, `security`, `integrated`, `visual_qa` restent pour les étapes suivantes ; `review` produit ici `CORRECTIONS NÉCESSAIRES`. `FAIBLE-3`.
+   - **21 - hygiène / scope :** aucun changement `workflow.version`, `rust-version`, dépendances, secrets, `.opencode/sayrhazi.yaml`, scripts scan, docs sans rapport ; aucun `git checkout`, `git restore`, `git reset`, `git stash`, `git clean`, `git reset --hard`, commit, push, tag, release, rebase, amend ; `git status` avant/après ; modifications préexistantes préservées ; `frontend/dist`, `Cargo.lock`, `Cargo.toml`, `tauri.conf`, `frontend/package`, `README`, `CHANGELOG`, `AVIPOUL`, version partagée non nettoyés. `frontend/dist`, `.playwright-mcp`, `bamse-001.json`, `scripts`, `.github`, autres changements propriétaire non touchés. `FAIBLE-3`.
+
+### FAIBLE
+
+1. **`FAIBLE-1` - `react-refresh/only-export-components`.**
+   - Preuve : `yarn --cwd frontend lint` code `0`, `0 erreur`, `7 avertissements`, fichiers `components/AppToast.tsx`, `components/ConflitCell.tsx` x3, `contexts/AuthContext.tsx`, `contexts/ConnectivityContext.tsx`, `contexts/DownloadContext.tsx`, règle `react-refresh/only-export-components`, messages « Fast refresh only works when a file only exports components. Use a new file to share constants or functions between components ».
+   - Impact : confort Fast Refresh en développement, pas erreur lint, pas effet production démontré, build OK ; acceptation `yarn lint` code `0` atteinte ; objectif zéro avertissement non atteint mais non bloquant. Aucun `eslint-disable`, aucune règle supprimée.
+   - Correction recommandée : décider séparément de découper provider + hook / constantes / fonctions en fichiers séparés, recalibrer imports et rejouer lint + typecheck + build + rendu ; Bamse/Ali remédiation juge ce refactor hors périmètre d'une correction sans régression. Ne pas silencier.
+2. **`FAIBLE-2` - `No license field`.**
+   - Preuve : avertissement `No license field` observé sur commandes `yarn` et build lint ; `frontend/package.json` n'a pas de champ `license` ; `frontend/src-tauri/Cargo.toml` a `license = "Proprietary"` côté Tauri ; `CHANGELOG.md` `2.0.0` mention licence propriétaire historique ; `README.md` `Licence : Tous droits réservés`, non équivalent mécanique pour Yarn.
+   - Impact : packaging / policy hygiene, pas lint ni build failure, pas vulnérabilité qualité bloquante ; aucune licence inventée.
+   - Correction recommandée : propriétaire choisit licence JS (`Proprietary`, `UNLICENSED`, MIT, etc.) puis ajoute `license`, teste packaging, cohérence README/Cargo. Ne pas supposer `Proprietary` accepté par Yarn ni recopier une licence arbitraire.
+3. **`FAIBLE-3` - réserves réelles restantes `bump_version.js`.**
+   - **Symlink test local :** `node scripts/test-bump-version.js`, contrôle `sandbox : cible symlink refusee`, impression `(symlink non testable sur cette machine : privilèges insuffisants)` ; test `fs.symlinkSync` échoue `EPERM` / `EACCES`, retour anticipé. Code `lstat`, `isSymbolicLink`, `realpathSync`, confinement `root + path.sep`, test `confinement hors dépôt` présents. Bamse consigne limitation Windows ; Hadji ne peut pas prétendre test symlink réussi. Correction : rejouer ce contrôle seul sur machine/session avec privilèges symlink, ou CI Linux/Windows avec droit, sans `git checkout` ni nettoyage. Non bloquant si autres contrôles `29` au vert et revue sécurité approuve, mais limitation explicite.
+   - **No license field** voir `FAIBLE-2`.
+   - **Autres réserves script** : source inspecté, tests `29`, `node --check`, `node bump_version.js --check`, `node bump_version.js --dry-run`, `node bump_version.js`, `node bump_version.js --help`, idempotence, `git diff --check`, `git diff`, `git status`, `rust-version`, `workflow.version`, `Cargo.lock`, Swagger, CHANGELOG, AVIPOUL, README, version `2.3.0`. Aucun `CRITIQUE`, `HAUTE`, `MOYENNE`, `FAIBLE` nouveau vérifié contre `bump_version.js`, mais pas de revue sécurité externe rendue par Hadji. Hifadhui contrôle sécurité séparément.
+4. **`FAIBLE-4` - avertissements React Router future flags.**
+   - Preuve : Ali observation `/login`, `2 avertissements` « future flag » React Router v7, `0 erreur`, console sinon ; non rejoué navigateur par Hadji.
+   - Impact : dette de dépendance / mise à niveau, aucune erreur fonctionnelle constatée, pas bloquant pour `REMEDIATION-001`.
+   - Correction recommandée : lire changelog React Router, activer future flags recommandés puis tester routes, ou attendre migration React Router v7, rejouer rendu authentifié. Ne pas confondre avec les `7` avertissements ESLint `FAIBLE-1`.
+5. **`FAIBLE-5` - lacunes de traçabilité non bloquantes si non bloquantes.**
+   - Fullstack contient en tête `agent: build-front`, `status: PROPOSÉ`, `agent: frontend`, `stage_status`, `status`, puis section `frontend`, `stage_status: TERMINÉ`, plus section backend `agent: backend`, `stage_status: TERMINÉ`. La condition Hadji retenue est `stage_status: TERMINÉ`, pas `status: PROPOSÉ`, pour les deux étapes. Bamse dit bloc `backend.txt` dupliqué supprimé ; `backend.txt` relu correspond encore `VERSIONING-002`, mais le rapport implémentation concerné pour `REMEDIATION-001` est `fullstack.txt`.
+   - Impact : risque de lecture automatique ambiguë de `status` vs `stage_status`, `agent` doublons, rapports anciens `VERSIONING-*` dans `resume`, pas perte de contenu. Ne pas réécrire `fullstack.txt`, pas archiver `review.txt` au-delà de l'archivage ordonné. 
+   - Correction recommandée : Lawibrahim / contrat Sayrhazi nettoyer les doublons en tête `fullstack`, imposer une seule machine contract, garder `stage_status` / `status` clairs, `task_id: REMEDIATION-001`, `agent: build-front` + `agent: build-back`, version applicative séparée du `version` horodatage interdit. Aucun `version` horodatage ajouté ici ; `completed_at` utilisé. Ce `FAIBLE` ne change pas le verdict `CORRECTIONS NÉCESSAIRES`.
+6. **Autres `FAIBLE` corrected - pas relistés comme restants.** `Cargo [package].version`, `rust-version`, dépendances, `workflow.version`, dates, formats, `CHANGELOG`, scan `Non publié`, BOM, CRLF/LF, idempotence, confinement, atomicité, rollback, injection invalide, symlink code, calendrier, documentation, logs, exceptions, validation, rendering `FAIBLE` inventaire, version displayed. Seuls restants sont `FAIBLE-1`, `FAIBLE-2`, `FAIBLE-3`, `FAIBLE-4`, `FAIBLE-5`, plus restes `MOYENNE`, `HAUTE`, `CRITIQUE` ci-dessus ou section `CRITIQUE` sans restant.
+
+## Contrats frontend / backend - vérification
+
+### `POST /auth/inscription`
+
+- Payload `RegisterDto` actuel : `nom`, `email`, `mot_de_passe`, `prenom?`, `telephone?`, `adresse?`. `mot_de_passe` `@MinLength(6)`. `nom`, `email`, `mot_de_passe` `@IsNotEmpty` ; `email` `@IsEmail`. `prenom`, `telephone`, `adresse` `@IsOptional`. `role` retiré. Problème `MOYENNE-1` `prenom`.
+- `role`, si envoyé, rejeté par `forbidNonWhitelisted`, jamais `dto.role`, jamais `dto.role || 'admin'`, jamais `admin`, jamais rôle arbitraire. Rôle serveur `employe`. Champs non-secrets `nom`, `prenom`, `email`, `telephone`, `adresse`, `role` réponse conservés ; `role` réponse `employe` ; pas `password_hash`, pas secrets. Réponse `token` + `utilisateur`, forme existante. `prenom` réponse `user.prenom`, `telephone`, `adresse`. Email déjà existant `ConflictException` `409`, champs invalides `400`, accès `403` si route réservée, `429` throttler, pas détail interne. Inscription reste publique, limitée `5/min/IP`. `role` admin uniquement `POST /utilisateurs` admin.
+- Frontend `RegisterPayload` minimal n'envoie pas `role`, pas `prenom`, pas `telephone`, pas `adresse`; pas in-repo caller. Correction `prenom` vise contrat DTO réel, pas faux positif frontend.
+
+### `POST /auth/connexion`
+
+- Payload `LoginDto` `email`, `mot_de_passe`. Réponse `token`, `utilisateur`. `UnauthorizedException` `401`, `BadRequestException` `400`, `ThrottlerGuard` `429`, accès désactivé `401`, email inexistant `401`, mot de passe incorrect `401`, message `Email ou mot de passe incorrect`, `Compte désactivé`. Logs sans `mot_de_passe`, hash, `hashLength`, `hashPrefix`, `dtoPasswordLength`, token. `email` retiré des logs inspectés. JWT revocation sans changer forme du token externe ; claim `pwd` interne ajouté. `JWT` expires `24h`, secret `JWT_SECRET`. Rate `10/min/IP`.
+- Connexion valide testée par contrôles verify si base absente? Bamse limite dit login réel à couvrir ; Hadji ne déclare pas test DB. Contrat source vérifié.
+
+### `PATCH /auth/profil/mot-de-passe`
+
+- Payload `mot_de_passe_actuel`, `nouveau_mot_de_passe`. `nouveau_mot_de_passe` `@MinLength(8)`. Réponse inchangée `{ message }`. Anciens tokens invalidés après changement `password_hash`. Erreurs `400`, `401`, `403` inchangées sauf corrections sécurité listées ; `NotFoundException` interne si user disparu. Aucun log mot de passe. `JwtAuthGuard`. `ChangePasswordDto`. Contrat version Swagger, routes, payload/réponse inchangés.
+
+### `PATCH /utilisateurs/:id`, `POST /utilisateurs`, rôles
+
+- `UpdateUtilisateurDto.role`, `CreateUtilisateurDto.role`, enum `admin`, `comptable`, `employe`, serveur `isUserRole`, accès admin `@Roles('admin')`, `JwtAuthGuard`, `RolesGuard`. Payload `nom`, `email`, `role`, `actif`, et payload frontend `prenom`, `telephone`, `adresse`, `role`, `nom`, `email`; `mot_de_passe` requis à la création, non envoyé en édition. Réponse contrat `AuthService.update` inclut `id`, `nom`, `prenom`, `email`, `telephone`, `adresse`, `role`, `actif`, `created_at`, `updated_at`, sans `password_hash`. `POST /utilisateurs` réponse `AuthService.register` token + user sans secret. Contrat bloquant `HAUTE-1`. Erreurs `400`, `401`, `403`, `404`, inchangées sinon.
+- `UpdateUtilisateurDto` `@IsOptional`, pas `@IsNotEmpty`, `nom` chaîne, `email` email, `role` `@IsIn`, `actif` booléen. `prenom`, `telephone`, `adresse` rejetés par `ValidationPipe`. `AuthService.update` prépare `updateData.nom`, `updateData.prenom`, `updateData.email`, `updateData.telephone`, `updateData.adresse`, `updateData.role`, `updateData.actif`, `user.update`, retour sûr ; mais `prenom`, `telephone`, `adresse` ne peuvent pas arriver si DTO rejette ; données existantes non modifiées. `AuthService.update` sait persister `prenom`, `telephone`, `adresse` si les champs sont admis. Role-only patch source conforme, full actual payload non conforme.
+
+### Rapports, exports, données sensibles, sécurité
+
+- `Rapports`, `Export`, `DonneesBrutes`, `donnees-brutes`, `Sante`, `Stocks`, `ProduitsVeterinaires`, `Vaccinations`, `Notifications`, `Recherche`, `Conflits`, `Jobs`, `Sync`, `Cycles`, `Ventes`, `Clients`, `Finances`, `Remises`, `Risques`, `Vaccins`, `Validations`, `Alertes`, `Parametrages`, `Weighings`. Gardes `JwtAuthGuard`, `RolesGuard`, `@Roles`, routes confirmées avant conclusion. `JwtAuthGuard`, `RolesGuard`, `@Roles('admin'|'comptable'|'employe')`, `@Roles('admin', 'comptable', 'employe')`, `@Roles('admin', 'comptable')`, `@Roles('admin')`, `@Roles('admin', 'comptable', 'employe')`, ownership `user`, `cycle`, `cycle_id`, `user_id`, `client`, `stock`, `rapport`, `vente`, `finance`, `sante`, `validation`, `created_by`, `ownership` recherchés ; restrictions métier `@Roles`. Rôles autorisés ne sont pas vérifiés runtime ici. Pas détail interne, pas donnée publique nouvelle.
+- `GET /remises/calculate` ne reste pas ; `POST /remises/calculate`, `CalculateRemiseDto` `@IsString @IsNotEmpty type_client`, `@IsNumber @Min(1) quantite`, `calculateRemise`, `calculateRemise(type_client, quantite)`, `remisesService.calculateRemise`, `api.post('/remises/calculate', { type_client, quantite })`, `remise_pct`. Correction listée `GET /remises/calculate` finding, contrat frontend/backend synchronisé. Route `@Roles('admin','comptable')`. Payload/réponse inchangés. Frontend `remises.service.ts` utilise POST, pas GET. Aucune route publique nouvelle.
+- Contrats généraux `POST`, `PATCH`, `PUT`, `GET`, `DELETE` sensibles additionnels : aucune route nouvelle hors `POST /remises/calculate` remplaçant `GET` listé, aucun changement payload/réponse/erreur non listé. `POST /auth/inscription` `role` retiré est correction `CRITIQUE` listée. `PATCH` `GET` etc contrat inchangé sinon. `GET /remises/calculate` changement listé. `register` `prenom`, `UpdateUtilisateurDto` restent corrections `MOYENNE` nécessaires.
+- `RegisterDto`, `CreateUtilisateurDto`, `UpdateUtilisateurDto`, `ChangePasswordDto`, `LoginDto`, `CalculateRemiseDto`, `UpdateRemiseVolumeDto`, `UpdateRemiseTypeClientDto`, `SetRemiseModeDto`, `CreateCycleDto`. `UpdateRemiseVolumeDto` inspecté ; M5 baseline non réouverte sans besoin. `@IsOptional` + `@IsNumber` `seuil_max` nullable `number | null`, vérification réelle non rejouée. `frontend` `RemiseVolume` `seuil_max: number | null`, service `updateRemiseVolume`, contrat inchangé.
+
+## Régressions
+
+- Auth : `RegisterDto` `role` removal oblige frontend/admin not send `role` public ; `CreateUtilisateurDto` admin reste ; public inscription no role ; `prenom` mismatch `MOYENNE-1`; `PATCH` fields `HAUTE-1`; login token shape unchanged ; password change revocation ; profile fields ; `seedAdmin` server-side admin not public and only if no admin ; `User.role` `isUserRole` ; errors `BadRequestException`, `ConflictException`, `UnauthorizedException`, `NotFoundException` ; `AllExceptionsFilter` 4xx messages conservés, 5xx générique.
+- `ValidationPipe` global `whitelist`, `forbidNonWhitelisted`, `transform`, impact confirmé sur unknown fields, `role` public rejeté, `prenom` omission DTO acceptée puis service rejetée, full update payload rejeté. Corrections typechecks ne testent pas runtime contrat ; contrôle ciblé exécuté.
+- Frontend refactor : `App.tsx` lazy routes + `Suspense`, `React.lazy`, `PageLoading`, `Login` eager, shell eager ; `AppToast`, `ConnectivityContext`, `AuthContext`, `ConnectivityContext`, `DownloadContext`, `ConflitCell`, `ConflitCell`, `ConflitCell`, `StockFormModal`, `OfflineBanner`, `DrawerCalendar`, `Search`, `StockFormModal`, `Clients`, `Ventes`, `Dashboard`, `Stocks`, `CycleDetail`, `ProduitsVeterinaires`, `Depenses`, `Rapports`, `Sante`, `Risques`, `Validations`, `Parametrage`, `Cycles`, `Cloture`, `FacturePreview`, `FactureGroupeePreview`, `RapportPreview`, `ClientDetail`, `ProduitsVeterinaires`, `Utilisateurs`, `DashboardLayout`, `SidebarMobile`, `apiAuth`, `useOfflineData`. Typecheck, lint, build rejoués ; pas régression source inventée. Rendu complet non vérifié par Hadji ; QA Zawadi.
+- `set-state-in-effect`, `exhaustive-deps`, `immutability`, `purity`, `refs`, `preserve-manual-memoization`, `no-constant-binary-expression`, `no-explicit-any`, unused vars corrections relevées ; lint `0 erreur`. `7` avertissements résiduels `FAIBLE-1`. `react-refresh` non supprimé.
+- Version : `README`, `CHANGELOG`, `AVIPOUL`, `backend`, `frontend`, `Cargo`, `Tauri`, Swagger, `Cargo.lock`, `package-lock`, `yarn.lock`, `workflow.version`, `rust-version`, `dependencies`, secrets, docs sans rapport non cassés. `node bump_version.js --check` code `0`. Build `frontend/dist`, `dist`, `.playwright-mcp`, `bamse-001.json` non touchés. Version `2.3.0`, pas `version`, `completed_at`, `version` confusion. `CHANGELOG` date `2026-12-07`, pas `–`, `AGENTS` hyphen contrat.
+- PDF : aucune modification `pdf-service`, payloads PDF, rapports backend ni service PDF requis ; version reports pas rendu PDF inventé.
+- Documentation : aucun secret, token, mot de passe, clé, donnée sensible, dump ou donnée réelle. `JWT_SECRET`, `password`, `mot_de_passe`, `password_hash`, `hash`, `hashPrefix`, `hashLength`, `dtoPasswordLength`, `token`, `secret`, `clé`, `credentials` ne sont pas reproduits. `scripts/.env.security`, `.env`, `scripts/automation.yaml`, fichiers sensibles non ouverts. Logs et rapports sans données sensibles. Les noms de variables secrets seuls sont mentionnés, jamais valeurs.
+
+## Versioning - contrôles complets
+
+- `CHANGELOG.md` source unique. Première section versionnée `## 2.3.0 - 2026-12-07`. `## Non publié`, si présent, ignoré ; absent non requis. `## Non publié`, `Non publie`, casse, espaces finaux, BOM, CRLF/LF, CR, blocs code tests. Format `## X.Y.Z - AAAA-MM-JJ`, `X.Y.Z`, `AAAA-MM-JJ`, version pré-release / build acceptée par `VERSION_PATTERN`, `VERSION_PATTERN`, `BumpError`, sortie `2`, sortie `1`, sortie `0`. Date calendaire réelle ; `2026-12-07`. Trait cadratin `–` interdit. Version précédente `## 2.2.0 - 2026-08-28`. Section malformée, absente, invalide, premier `##`, `###`, `## ` autre que `Non publié`, version `2.3.0x`, `2026-12-07x`, suffixe, espace extra, date invalide, date calendaire invalide, version `invalide`, BOM, CRLF/LF : erreur explicite sans repli vers `2.2.0`. Pas scan silencieux. `readCurrentVersion`.
+- `bump_version.js` cibles déclarées uniquement. `resolveSafeTarget`, symlinks refusés, confinement `ROOT`, `realpathSync`, `lstat`, `root`, `path`, `CHANGELOG`, `ABS`, `..`, `/`, `\`, secrets hors cibles. `JSON_TARGETS`, `CARGO_TARGET`, `README_TARGET`, `ALL_TARGETS`. JSON `version`, `2.3.0`, indentation préservée, contenu restant. `Cargo` `[package].version`, `rust-version`, dépendances intacts, `version =`, `versionMatch`, quote simple/double/triple, commentaire, trailing, EOL, suffixe. `README`, `**Version X**`, `**Version** : X`, en-tête, informations complémentaires. `backend/package.json`, `frontend/package.json`, `frontend/src-tauri/tauri.conf.json`, `frontend/src-tauri/Cargo.toml`, `README.md`. `backend/src/main.ts`, `frontend/src-tauri/Cargo.lock`, `frontend/src-tauri/Cargo.toml`, `frontend/src-tauri/tauri.conf.json`, `CHANGELOG`, `AVIPOUL`, `backend/yarn.lock`, `frontend/yarn.lock`, `package-lock`, `Cargo.lock`, `Cargo.toml`, `tauri.conf`, `frontend/package`, `README`. `backend/src/main.ts` version Swagger `readAppVersion`, `setVersion`, `DocumentBuilder`, `SWAGGER_ENABLED`, pas `2.2.0`, pas `2.3.0` codé en dur hors source package, pas version Swagger menteuse. `AVIPOUL` version applicative absente. `frontend/src-tauri/Cargo.lock`, paquet `avipoul`, `version = "2.3.0"`, autres `2.2.0` tiers. `frontend/package.json`, version `2.3.0`. `frontend/src-tauri` `rust-version = "1.77.2"`. `workflow.version`, `.opencode/sayrhazi.yaml`, `0.17.4`, non modifié. `frontend`, `node_modules`, `dist`, secrets, scripts scan, docs sans rapport non modifiés. `No license field` réserve `FAIBLE-2`, `CHANGELOG` licence historique non confondue.
+- Commandes versioning `node --check bump_version.js`, `node bump_version.js`, `node bump_version.js --check`, `node bump_version.js --dry-run`, `node bump_version.js --help`, `node scripts/test-bump-version.js`, `node bump_version.js --check`, `node bump_version.js`, `node bump_version.js --check`. Sur Hadji, `node bump_version.js` non rejoué en écriture ; `node bump_version.js` Bamse a appliqué `2.3.0`, contrôles Bamse relevés ; Hadji rejoue `--check` / `--dry-run`, `node scripts/test-bump-version.js` qui teste application + idempotence sur copie, `node bump_version.js --check` final. Contrôles projet `yarn --cwd backend typecheck`, `yarn --cwd frontend typecheck`, `yarn --cwd frontend lint`, `yarn --cwd frontend build`, `yarn --cwd backend typecheck && yarn --cwd frontend typecheck`, `yarn --cwd backend typecheck`, `yarn --cwd frontend typecheck`, `yarn --cwd frontend build`. `test`, `lint`, `build`, `install`, `dev` commandes projet uniquement `.opencode/sayrhazi.yaml` ; `test` déclaré = typechecks, aucun test inventé ; pas `yarn test`, `npm`, `cargo test`, `tauri test`, `pytest`, `jest`, `vitest`, `sayrhazi check` inventé. Conventional Commits réservés si propriétaire autorise ; aucun commit.
+- Contrôle `git diff --check`, `git status`, `git diff`, inspection `rust-version`, dépendances, `workflow.version`, secrets, modifications préexistantes, `Cargo.lock`, `Cargo.toml`, `tauri.conf`, `frontend/package`, `README`, `CHANGELOG`, `AVIPOUL`, `backend/src/main.ts`, Swagger, `backend/yarn.lock`, `frontend/yarn.lock`, `package-lock`, lockfiles, tags. Contrôle `sayrhazi check`, contrôles `review`, `security`, `integrated`, `visual_qa`, `agents_required`, `build-back`, `build-front`, `review`, `security`, `visual_qa`, `integrated`, ordre Ali puis Bamse, `REMEDIATION-001`, version `2.3.0`. `review` verdict `CORRECTIONS NÉCESSAIRES`, pas `VALIDÉ`, pas `VALIDÉ AVEC RÉSERVES`. `frontend_status`, `backend_status`, `stage_status` `TERMINÉ`. `review.txt`, `fullstack.txt`, `plan.txt`, `AGENTS.md`, `.opencode`, `history`. `review-log.md`, `fullstack-log.md`, `backend-log`, `frontend-log`, `security-log`, `qa-log`, `build-log`, `design-log`, `plan-log`. `review-log.md`, `fullstack-log.md`, archivage ordonné. Ancien `review.txt` complet append à `.opencode/history/review-log.md`, sans perte, précédents conservés. `completed_at`, `summary`, `status`, `agent`, `task_id`, date système réelle. Français, accents, apostrophes, cédilles. Pas emoji. Pas hors rôle. Pas secret. Pas `version` horodatage. Pas `A_COMPLETER`. `project.name`, `AVIPOUL`, `Sayrhazi`, `Hadji`, `Ali`, `Bamse`, `Lawibrahim`, `Hifadhui`, `Zawadi`, `KMF`, `Français`, `PostgreSQL`, `Sequelize`, `NestJS`, `React`, `Vite`, `Chakra`, `Tauri`, `FastAPI`. Confidence calibrée, limites explicites, non observé dit non observé, commandes réellement exécutées distinguées de contrôles relevés. Preuve, impact, correction pour problèmes. `CRITIQUE`, `HAUTE`, `MOYENNE`, `FAIBLE`. `CRITIQUE` no restant verified. `HAUTE` blocking. `MOYENNE`, `FAIBLE` residual. Conditions `VALIDÉ`, `VALIDÉ AVEC RÉSERVES`, `CORRECTIONS NÉCESSAIRES`. Verdict `CORRECTIONS NÉCESSAIRES`.
+
+## Findings consolidés
+
+### `CRITIQUE`
+- Aucun `CRITIQUE` restant vérifié. Corrections `CRITIQUE` inscription inspectées, contrôles rejoués `20`, contrôle ciblé `RegisterDto`, `ValidationPipe`, `AuthService`, `CreateUtilisateurDto`, `UpdateUtilisateurDto`, frontend inscription/admin. Correction `CRITIQUE` acceptation « aucun visiteur ne peut créer admin », « aucun `role` arbitraire inscription », « `CRITIQUE` testés » satisfaite pour inscription ; le reste verdict `CORRECTIONS NÉCESSAIRES` ne requalifie pas le `CRITIQUE` corrigé.
+
+### `HAUTE`
+- `HAUTE-1` `PATCH /utilisateurs/:id` payload `prenom`, `telephone`, `adresse` rejeté ; preuve `Utilisateurs.tsx`, `utilisateurs.service`, `UpdateUtilisateurDto`, `ValidationPipe`, output `400` ; impact édition admin bloquée, contrat utilisateur ; correction aligner DTO + service + tests ou payload + contrat.
+- `HAUTE-2` vulnérabilités npm backend résiduelles `12`, `4 high`, `8 moderate`, `0 critical`, paquets `file-type`, `@nestjs/core`, `brace-expansion`, `minimatch`, `glob`, source Bamse audit, non rejoué Hadji, revue Hifadhui + propriétaire ; impact exposition backend possible, correction montées / acceptation explicite.
+- Autres `HAUTE` vérifiées corrigées : throttling, `JWT_SECRET`, logs, IDOR rôles, build, version frontend, Tauri/Cargo, CORS/Swagger `script-src`, rendu non régressif, etc.
+
+### `MOYENNE`
+- `MOYENNE-1` `prenom` `@IsOptional` DTO vs `!dto?.prenom` service ; preuve `RegisterDto`, `AuthService`, `ValidationPipe`, `User`, `CreateUtilisateurDto`, `Utilisateurs`, test ciblé `400` ; impact inscription / admin sans `prenom`, payloads valides rejetés ; correction retirer check ou rendre `@IsNotEmpty`, tester.
+- `MOYENNE-2` contrat rôle `@IsIn`, champs `PATCH`, etc. ; `role` lui-même conforme, reste `HAUTE-1`.
+- `MOYENNE-3` CSP `style-src 'unsafe-inline'`, `unsafe-inline`, `unsafe-eval`, `script-src`, Tauri `csp:null`, styles inline Emotion/Chakra, `<style>` `index.html`, `unsafe-eval` script-src retiré ; impact XSS résiduel, CSP incomplète ; correction inventaire + nonce/hash + tests web/Tauri ou acceptation propriétaire, Hifadhui.
+- `MOYENNE-4` couverture tests insuffisante `20 + 29`, typechecks/lint/build ; preuve scripts + `fullstack` limites ; impact régressions non détectées, `HAUTE-1` / `MOYENNE-1` justement non couvertes ; correction tests listés.
+- `MOYENNE` corrected : `UpdateUtilisateurDto.role`, JWT revocation, `AllExceptionsFilter`, versioning `2.3.0`, CORS `CORS_ORIGINS`, Swagger `SWAGGER_ENABLED` + `readAppVersion`, `CHANGELOG`, README, AVIPOUL, `Cargo.lock`, `Cargo`, `Tauri`, `frontend`, backend version, `frontend` version, `render`, `CSP` partiel.
+
+### `FAIBLE`
+- `FAIBLE-1` `7` `react-refresh/only-export-components`, `AppToast`, `ConflitCell` x3, `AuthContext`, `ConnectivityContext`, `DownloadContext`; impact Fast Refresh dev ; correction séparer fichiers, tests.
+- `FAIBLE-2` `No license field`, `frontend/package.json`, impact packaging ; correction choix propriétaire, pas licence inventée.
+- `FAIBLE-3` test symlink `EPERM` / `EACCES`, privilèges insuffisants Windows ; code présent, tests `29` au vert, `confinement`, `realpath`, `lstat`, traversal ; correction rejouer avec privilèges / CI, sécurité Hifadhui.
+- `FAIBLE-4` React Router future flags `2`, `/login`, v7 ; impact mineur dev/dépendance ; correction flags / migration + tests. Non rejoué Hadji.
+- `FAIBLE-5` traçabilité `fullstack`, doublons `agent`, `status` vs `stage_status`, `VERSIONING-*`, `backend.txt` relu ancien, `fullstack` non modifié ; impact lecture automatique ; correction contrat Sayrhazi, sans perte archive. Non bloquant vs verdict `CORRECTIONS NÉCESSAIRES`.
+- `FAIBLE` corrected : `Cargo`, `Cargo.toml`, `Cargo.lock`, `tauri`, `Cargo [package].version`, `EOL`, triple quotes, commentaires, trailing, `rust-version`, `workflow`, version `Cargo`, `Cargo.lock`, `CHANGELOG`, format `Non publié`, `Non publie`, `BOM`, `CRLF`, `LF`, calendrier, `isValidCalendarDate`, invalid value no reflection, control injection, secret logs, ANSI, OSC, CR/LF, Unicode, length, atomic, rollback, `fsync`, temp + rename, deterministic, symlink code, confinement, sandbox, `bump_version.js`, tests `scripts/test-bump-version.js`, version displayed, docs, `CHANGELOG`, `README`, `AVIPOUL`, `frontend`, build chunks, no silent `eslint-disable`, `rendering`, `responsive`, `thèmes`, `styles`, `composants`, etc. Rejoués ou relevés, pas inventés.
+
+## Problèmes non relevés et corrections non requises
+- Aucun `CRITIQUE` supplémentaire. Pas de donnée sensible, secret, dump ou donnée réelle. Pas de route / payload / réponse / erreur nouveaux. Pas de nouvelle bibliothèque UI. Pas de pattern global. Pas de service PDF. Pas de migration. Pas de rendu inventé. Pas de test inventé. Pas de modification source. Pas de `workflow.version`, `rust-version`, dépendances, `.opencode/sayrhazi.yaml`, scripts scan, docs sans rapport. Pas `git checkout`, `git restore`, `git reset`, `git stash`, `git clean`, commit, push, tag, release.
+
+## Recommandations
+
+1. Corriger `HAUTE-1` en premier : aligner `UpdateUtilisateurDto`, `AuthService.update`, `Utilisateurs.tsx`, Swagger, contrat plan et tests avec les champs `nom`, `prenom`, `email`, `telephone`, `adresse`, `role`, `actif`, ou réduire le payload si propriétaire le décide ; tester payload réel, `role`, erreurs `400/401/403`, réponse, données persistées. Sans `prenom`, `telephone`, `adresse`, l'édition utilisateur échoue.
+2. Corriger `MOYENNE-1` : `prenom` facultatif vs requis. Recommandation préservant le contrat : retirer `!dto?.prenom`, tester inscription sans `prenom`, avec `prenom`, `prenom` vide, sans `role`, inscription légitime. Si `prenom` est obligatoire, changer DTO `@IsOptional` -> `@IsNotEmpty`, contrat, frontend/clients, doc, tests explicitement.
+3. Faire vérifier `HAUTE-2`, `MOYENNE-3`, IDOR `ownership/cycle`, accès, secrets, injection, dépendances, logs, versioning, throttling, JWT revocation, CSP, fichiers par Hifadhui ; `security` requis. Ne pas rendre verdict sécurité par Hadji. Résidus npm / CSP nécessitent correction ou acceptation explicite propriétaire avec preuve si plan l'autorise.
+4. Rejouer `MOYENNE-4` : tests `AuthService.register/login/changePassword`, `prenom`, `PATCH` complet, DTO, JWT revocation, `AllExceptionsFilter`, CORS, Swagger, permissions IDOR, `POST /remises/calculate`, `remises`, version `bump_version`, rendu. `node scripts/test-bump-version.js`, `backend verify:security`, typechecks, lint, build, `node bump_version.js --check` final. Rejouer test symlink avec privilèges. Rendu `visual_qa`, session connectée, responsive, version affichée, pages concernées Zawadi ; pages authentifiées sans identifiants actuellement non observées. Application Tauri non lancée. `integrated` après corrections, `node bump_version.js --check` `0`, `Cargo.lock`, Swagger, `CHANGELOG`, `AVIPOUL`, README, docs, `git diff`, `git diff --check`, `git status`, pas contrôle `En attente`.
+5. Trancher `FAIBLE-1`, `FAIBLE-2`, `FAIBLE-3`, `FAIBLE-4`, `FAIBLE-5`, CSP `MOYENNE-3`, restes `MOYENNE`, restes `HAUTE`, restes `CRITIQUE`, limites acceptées explicitement par propriétaire si scope. Sans acceptation, ne pas marquer `VALIDÉ` / `VALIDÉ AVEC RÉSERVES`. Lawibrahim consigne décisions ; Ali frontend ; Bamse backend ; Hadji revue après corrections ; aucun commit sans autorisation explicite.
+
+## Limites de la review
+
+- Contrôles projet typecheck/lint/build/version rejoués, `backend verify:security`, `typecheck:scripts`, `scripts/test-bump-version`, `node --check`, `node bump_version.js`, contrôles ciblés `ValidationPipe`, `AuthService`, contrat `POST`, `PATCH`, `GET`, `PUT`, `DELETE`, recherches, `git`. Contrôles déjà exécutés par Ali/Bamse repris sans rejeu : `node bump_version.js` mode écriture, `cargo metadata`, `yarn audit`, `Playwright` `/login`, contrôles supplémentaires, diffs internes.
+- Aucun appel HTTP complet + base PostgreSQL + authentification + serveur réel + backend + frontend + PDF, aucun `cargo build`, `tauri build`, test Tauri, test bureau, test symlink privilégié, QA navigateur authentifié, responsive, session connectée, test user A/B, test IDOR runtime, test throttling HTTP runtime, test JWT persistance runtime, test uploads, test rapports/stocks DB, test service PDF, migration, production, CSP production, licence, commits. Limites ne sont pas présentées comme tests exécutés.
+- Aucun serveur démarré, arrêté ou redémarré ; aucun port occupé ; aucune base sollicitée ; aucun processus tué. Serveur `localhost:5173`, backend `localhost:4000`, PDF `localhost:8000` non sollicités par Hadji ; observation Ali reprise. Aucun secret lu. Aucun fichier source créé, modifié ou supprimé. Seuls `.opencode/resume/review.txt` remplacé et `.opencode/history/review-log.md` append autorisés. Fichiers temporaires hors dépôt créés par scripts supprimés par eux ; `frontend/dist` build généré non modifié volontairement.
+- Contrôles `security`, `visual_qa`, `integrated`, et `review` complet après corrections restent à rejouer ; `review` actuel = `CORRECTIONS NÉCESSAIRES`. Hifadhui, Zawadi, contrôle intégré, Lawibrahim restent nécessaires. Aucun `VALIDÉ`, aucun `VALIDÉ AVEC RÉSERVES`, aucun secret, aucun commit.
+
+## Verdict
+
+CORRECTIONS NÉCESSAIRES : les corrections `CRITIQUE`, `HAUTE`, `MOYENNE`, `FAIBLE` livrées par Ali et Bamse sont majoritairement conformes ; `CRITIQUE` inscription publique, `HAUTE` sécurité auth, permissions, `MOYENNE` `role`, JWT revocation, exceptions, `FAIBLE` `bump_version.js`, versioning `2.3.0`, `CHANGELOG`, `Cargo`, `Tauri`, README, Swagger, build/lint, chunks sont vérifiés. Version `2.3.0`, `CHANGELOG`, `README`, `AVIPOUL`, `backend`, `frontend`, `Cargo`, `Tauri`, `Cargo.lock`, Swagger et `node bump_version.js --check` code `0`. Mais `HAUTE-1` `PATCH /utilisateurs/:id` rejette `prenom`, `telephone`, `adresse`, et `MOYENNE-1` `prenom` facultatif au DTO est requis au service ; contrats utilisateur ne sont pas préservés. Corrections bloquantes `HAUTE-1`, `MOYENNE-1`, puis restes `HAUTE-2`, `MOYENNE-3`, `MOYENNE-4`, `FAIBLE`, `CSP`, vulnérabilités, tests, QA, `security`, `visual_qa`, `integrated`, à traiter ou accepter explicitement par propriétaire selon contrat. Aucun `CRITIQUE` restant vérifié, mais verdict global `CORRECTIONS NÉCESSAIRES`, pas `VALIDÉ`, pas `VALIDÉ AVEC RÉSERVES`. Aucun code source modifié, aucun commit, push, tag, release, reset, checkout, restore, stash ou clean.
+
+
+
+---
+
+Rapport archiv\u00e9 : review.txt REMEDIATION-001 du 2026-12-07T17:18:15+00:00 (VALID\u00c9 AVEC R\u00c9SERVES, avant lots A \u00e0 E, remplac\u00e9 par la revue de l'\u00e9tat courant)
+
+task_id: REMEDIATION-001
+agent: reviewer
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-07T17:18:15+00:00"
+summary: Corrections bloquantes HAUTE-1 et MOYENNE-1 vérifiées corrigées (40 contrôles de sécurité au vert) et versioning 2.3.0 aligné, avec des réserves résiduelles de vulnérabilités, de CSP et de couverture à transmettre à l'audit de sécurité et au contrôle intégré.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : REMEDIATION-001 - Résolution des problèmes restants
+- Version examinée : version applicative `2.3.0`
+- Scope : `fullstack`
+- Rapport d'implémentation : `.opencode/resume/fullstack.txt` (section frontend d'Ali, `stage_status: TERMINÉ`, 2026-12-07T10:43:23+00:00 ; section backend de Bamse, `stage_status: TERMINÉ`, mise à jour 2026-12-07T11:49:34+00:00)
+- Plan : `.opencode/resume/plan.txt` (Lawibrahim, restauré le 2026-12-07, suite « Hadji REMEDIATION »)
+- Auteur : Hadji (agent `reviewer`)
+- Date : 2026-12-07T17:18:15+00:00
+- Ancien rapport : review REMEDIATION-001 du 2026-12-07T11:37:34+00:00 (`CORRECTIONS NÉCESSAIRES`), intégralement archivé dans `.opencode/history/review-log.md` avant remplacement. La présente review est la relecture demandée après les corrections de Bamse répondant à HAUTE-1 et MOYENNE-1.
+- Portée : qualité des contrats frontend/backend, des corrections `CRITIQUE`, `HAUTE`, `MOYENNE` et `FAIBLE`, du versioning et des contrôles exécutés. Aucun code source, script, test, donnée, commit, push ou tag modifié par cette review. TEST-SEED-001 (`backend.txt`) est une tâche séparée, explicitement non bloquante pour REMEDIATION-001 selon le plan : elle n'est pas revue ici, seul son contrôle en mémoire `verify:seed` a été exécuté à titre complémentaire.
+
+## Nature du travail examiné
+
+Relecture complète ciblée sur le périmètre déjà revu le 2026-12-07T11:37:34+00:00, dont le verdict `CORRECTIONS NÉCESSAIRES` reposait sur deux blocages contractuels : HAUTE-1 (`PATCH /utilisateurs/:id` rejetait les champs `prenom`, `telephone`, `adresse` envoyés par la page admin) et MOYENNE-1 (`prenom` facultatif au DTO mais exigé par le service d'inscription). Bamse a livré une correction backend des deux points (section « Corrections Hadji appliquées » du rapport backend, 2026-12-07T11:49:34+00:00) sans toucher au frontend. La présente review vérifie ces corrections dans le code et par exécution, puis rejoue l'ensemble des contrôles du projet sur l'arbre actuel.
+
+## Vérifications réalisées
+
+Exécutions et inspections de la review, le 2026-12-07 :
+
+- Sections du rapport d'implémentation : `stage_status: TERMINÉ` confirmé pour Ali (frontend) et pour Bamse (backend) dans `.opencode/resume/fullstack.txt`.
+- HAUTE-1 dans le code : `backend/src/auth/dto/update-utilisateur.dto.ts` accepte désormais `prenom`, `telephone`, `adresse` en `@IsOptional()` + `@IsString()`, ainsi que `nom`, `email`, `role` (`@IsIn(USER_ROLES)`, `backend/src/common/constants.ts:7` : `admin`, `comptable`, `employe`) et `actif` ; `AuthService.update` persiste ces champs (`auth.service.ts:170-175`) ; le contrôleur reste réservé à l'admin (`JwtAuthGuard`, `RolesGuard`, `@Roles('admin')`, `utilisateurs.controller.ts:21-22`) ; le payload réel de la page admin envoie bien ces champs (`frontend/src/pages/Utilisateurs.tsx:116-119`).
+- MOYENNE-1 dans le code : `RegisterDto.prenom` reste `@IsOptional()` + `@IsString()` (`register.dto.ts:22-24`) et `AuthService.register` n'exige plus que `nom`, `email`, `mot_de_passe` (`auth.service.ts:28`), avec `prenom: dto.prenom` (ligne 47) et rôle forcé serveur `employe` (ligne 33). `CreateUtilisateurDto` hérite de `RegisterDto` et reste le seul chemin acceptant un `role` explicite contraint.
+- `yarn --cwd backend typecheck` : code `0`. `yarn --cwd backend typecheck:scripts` : code `0`.
+- `yarn --cwd backend verify:security` : code `0`, **40 contrôles réussis, 0 échec**, incluant le payload réel `Utilisateurs` accepté, `prenom`/`telephone`/`adresse` acceptés et persistés, `role` invalide rejeté en `400`, accès `401`/`403` et accès admin autorisé sur `PATCH /utilisateurs/:id`, inscription sans `prenom`, avec `prenom` et `prenom` vide acceptées, injection de `role` rejetée, réponse sans secret, révocation JWT, filtre d'exceptions, `requireEnv`, throttling et matrice de rôles.
+- `yarn --cwd backend verify:seed` : code `0`, 22 contrôles réussis sur modèle factice en mémoire (gardes test-only). Aucune exécution d'écriture du seed n'a été faite par la review ; TEST-SEED-001 reste hors scope de cette review.
+- `yarn --cwd frontend typecheck` : code `0`. `yarn --cwd frontend lint` : code `0`, 0 erreur et 7 avertissements `react-refresh/only-export-components` (`AppToast`, `ConflitCell` x3, `AuthContext`, `ConnectivityContext`, `DownloadContext`), aucune règle désactivée. `yarn --cwd frontend build` : code `0`, aucune alerte de chunk (plus gros chunk `vendor-charts` 380,77 kB) ; seul l'avertissement Yarn « No license field » subsiste.
+- Versioning : `node --check bump_version.js` code `0` ; `node bump_version.js --check` et `--dry-run` code `0`, `Version courante : 2.3.0`, les cinq cibles `INCHANGE` ; `node scripts/test-bump-version.js` : 29 contrôles réussis, 0 échec (le contrôle de refus symlink signale des privilèges insuffisants sur cette machine, voir FAIBLE-3). La version Swagger est dérivée de `backend/package.json` (`readAppVersion()` + `setVersion(readAppVersion())`, `backend/src/main.ts:15` et `:97`, activée seulement si `SWAGGER_ENABLED=true`) et `frontend/src-tauri/Cargo.lock:103-104` porte le paquet `avipoul` en `2.3.0`.
+- `git diff --check` : code `0`. `git status --short` inspecté (93 lignes) : modifications préexistantes et travaux REMEDIATION-001 préservés, aucun commit, push, tag, `checkout`, `reset`, `stash` ou `clean` effectué par la review.
+- `sayrhazi check` : code `0`, `VALIDE avec 4 alerte(s)`, les quatre alertes étant les contrôles `review`, `security`, `visual_qa` et `integrated` encore `En attente` dans le plan au moment de l'exécution.
+- Non rejoués par la review, repris des rapports sans les tenir pour des exécutions de Hadji : audit npm de Bamse (12 vulnérabilités restantes), `cargo metadata`, observation navigateur `/login` d'Ali, et l'ensemble des contrôles frontend/backend déjà rejoués dans la review du 2026-12-07T11:37:34+00:00 pour les parties inchangées.
+
+## Problèmes
+
+### CRITIQUE
+
+- Aucun `CRITIQUE` restant vérifié. L'escalade de privilèges par inscription publique reste corrigée : aucun champ `role` dans `RegisterDto`, rejet par la `ValidationPipe`, rôle forcé `employe`, injection de `role` rejetée dans les 40 contrôles rejoués.
+
+### HAUTE
+
+1. HAUTE-2 (résiduelle) — vulnérabilités npm backend non résorbées.
+   - Preuve : rapport backend de Bamse (audit final : 12 vulnérabilités, 8 moderate et 4 high, 0 critical, contre 29 au départ ; restes `file-type`, `@nestjs/core`, `brace-expansion`/`minimatch`/`glob`), repris de la review précédente et non rejoué par la présente review (audit non relancé).
+   - Impact : exposition backend possible selon les advisories restants ; les montées majeures correctives (`file-type` v21 ESM, NestJS 11) n'ont pas été faites, conformément au plan (« pas de montée majeure destructif audit »). Aucun upload de fichier n'existe dans l'application selon Bamse, ce qui borne l'exploitabilité de `file-type` sans l'annuler.
+   - Correction recommandée : audit de Hifadhui sur ces dépendances, puis décision explicite du propriétaire (acceptation du risque résiduel consignée ou montées majeures planifiées) avant le contrôle `integrated` et toute publication. La review qualité ne rend pas de verdict de sécurité.
+
+### MOYENNE
+
+2. MOYENNE-2 — CSP incomplète côté style et bureau.
+   - Preuve : `script-src 'self'` nettoyé côté backend (rapport Bamse), mais `style-src 'unsafe-inline'` conservé pour Emotion/Chakra et `"csp": null` toujours en vigueur dans `tauri.conf.json` (inventaire d'Ali, section frontend §6).
+   - Impact : protection XSS affaiblie sur les styles, CSP bureau non activée faute de test réel de l'application.
+   - Correction recommandée : trancher avec Hifadhui ; n'activer une CSP Tauri qu'après test réel de l'application de bureau, ou consigner l'acceptation.
+
+3. MOYENNE-3 — couverture limitée aux contrôles isolés.
+   - Preuve : 40 contrôles `verify:security`, 29 contrôles bump et 22 contrôles seed rejoués, tous sans base ni serveur ; aucune suite de tests framework, aucun test HTTP réel (connexion réelle, throttling HTTP réel), aucune observation de page authentifiée dans cette review.
+   - Impact : les régressions de bout en bout restent possibles ; les deux blocages HAUTE-1/MOYENNE-1 ont justement échappé aux premiers contrôles avant d'être couverts.
+   - Correction recommandée : QA visuelle de Zawadi sur session connectée (pages lazy, édition utilisateur, inscription), puis contrôle `integrated` ; tests HTTP seulement sur décision explicite, sans inventer de suite.
+
+### FAIBLE
+
+4. FAIBLE-1 — 7 avertissements `react-refresh/only-export-components` au lint frontend (Fast Refresh en développement uniquement, relevés à l'exécution de la review).
+5. FAIBLE-2 — « No license field » aux exécutions Yarn : choix de licence du propriétaire, aucune licence inventée.
+6. FAIBLE-3 — le contrôle de refus de symlink de `scripts/test-bump-version.js` signale des privilèges insuffisants sur cette machine et n'exerce pas réellement l'assertion, malgré le code `lstat`/`realpathSync` en place et le contrôle de traversée hors dépôt au vert. À rejouer en CI ou avec privilèges.
+7. FAIBLE-4 — avertissements React Router « future flags » v7 observés par Ali sur `/login`, non réobservés par la review (aucune page navigateur ouverte ici).
+8. FAIBLE-5 — traçabilité du rapport `fullstack.txt` : blocs machine dupliqués en tête de section frontend (agent `build-front` `PROPOSÉ` puis agent `frontend` `TERMINÉ`, lignes 3 à 18) et doublons internes dans les vérifications backend (les lignes 148 et 153 répètent les contrôles des lignes 145 à 147). Impact limité à la lecture automatique ; les deux `stage_status: TERMINÉ` restent lisibles. Correction par le contrat des rapports futurs, sans perte.
+
+## Points conformes
+
+- HAUTE-1 corrigée et prouvée : le payload réel de la page admin est accepté, persisté et renvoyé sans secret ; `role` seul, rôle invalide (`400`), `401`/`403` et accès admin sont couverts par les 40 contrôles rejoués.
+- MOYENNE-1 corrigée et prouvée : inscription sans `prenom`, avec `prenom` et `prenom` vide acceptées ; `nom`, `email`, `mot_de_passe` restent requis ; réponse sûre inchangée.
+- `CRITIQUE` inscription publique : rôle forcé `employe`, aucun rôle arbitraire possible en public.
+- Corrections déjà vérifiées le 2026-12-07T11:37:34+00:00 et toujours au vert sur l'arbre actuel : limitation de débit auth, `JWT_SECRET` en fail-fast avant création d'application, logs sans données sensibles, matrice de rôles sur les contrôleurs, révocation JWT après changement de mot de passe, filtre d'exceptions générique en `5xx`, CORS depuis `CORS_ORIGINS`, Swagger désactivé par défaut et version dérivée, `POST /remises/calculate` aligné frontend/backend.
+- Frontend : lint à 0 erreur, build sans alerte de chunk, version `2.3.0` alignée (`frontend/package.json`, Tauri, `Cargo.toml`, `Cargo.lock`, `README.md` vérifiés par `bump_version.js --check` en code `0`).
+- Versioning : `CHANGELOG.md` première section datée lue sans exiger `Non publié`, cinq cibles alignées en `2.3.0`, `rust-version` et `workflow.version` intacts relevés dans les contrôles précédents repris.
+
+## Recommandations
+
+1. Transmettre HAUTE-2 et MOYENNE-2 à l'audit de Hifadhui (`security`) ; subordonner le contrôle `integrated` et toute publication à son verdict et à la décision explicite du propriétaire sur les vulnérabilités résiduelles et la licence.
+2. Faire réaliser la QA visuelle de Zawadi sur session connectée (pages authentifiées, édition utilisateur, inscription sans `prenom`), le rendu ne se déduisant jamais du seul code.
+3. Rejouer le contrôle symlink de `scripts/test-bump-version.js` en CI ou avec privilèges suffisants.
+4. Ne lancer aucune écriture du seed TEST-SEED-001 sans instruction séparée ; cette tâche garde sa propre review backend.
+
+## Limites de la review
+
+- Audit npm, `cargo metadata`/`build` Tauri et observation navigateur non rejoués : repris des rapports d'Ali et de Bamse, présentés comme tels et jamais comme des exécutions de la review.
+- Aucun appel HTTP complet avec base PostgreSQL, aucun serveur démarré ou arrêté, aucun port occupé, aucun processus tué, aucune donnée réelle sollicitée par la review.
+- Aucune page authentifiée observée au navigateur ; application de bureau non lancée ; rendu non déduit du code.
+- Verdict de sécurité non rendu : l'audit revient à Hifadhui. Les contrôles `security`, `visual_qa` et `integrated` du plan restent à réaliser ; la présente review ne vaut pas leur clôture.
+- TEST-SEED-001 non revu (tâche backend séparée) : seul `verify:seed` en mémoire a été exécuté.
+
+## Verdict
+
+VALIDÉ AVEC RÉSERVES : les deux blocages de la review précédente sont corrigés et prouvés par le code et par les 40 contrôles de sécurité rejoués — HAUTE-1 (payload réel `Utilisateurs` accepté et persisté) et MOYENNE-1 (inscription sans `prenom` autorisée) — sans aucun `CRITIQUE` restant vérifié, avec le frontend au vert (typecheck, lint à 0 erreur, build) et le versioning `2.3.0` aligné en code `0`. Les réserves portent sur les vulnérabilités npm résiduelles (HAUTE-2, non rejouées, à auditer et à accepter ou résorber par décision du propriétaire), la CSP partielle (MOYENNE-2), la couverture limitée aux contrôles isolés (MOYENNE-3) et les points FAIBLE relevés. La clôture reste subordonnée aux contrôles `security`, `visual_qa` et `integrated`. Aucun code source modifié, aucun commit, push, tag ou release effectué par cette review.
+

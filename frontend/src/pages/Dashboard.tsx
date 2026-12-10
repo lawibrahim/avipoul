@@ -88,7 +88,7 @@ export default function Dashboard() {
   const navigate = useNavigate();
   const { user } = useAuth();
   const canManage = user?.role !== 'employe';
-  const [cycles, setCycles] = useState<Cycle[]>([]);
+  const [, setCycles] = useState<Cycle[]>([]);
   const [loading, setLoading] = useState(true);
   const [period, setPeriod] = useState(6);
   const [currentPage, setCurrentPage] = useState(1);
@@ -106,62 +106,66 @@ export default function Dashboard() {
 
   const toast = useAppToast();
 
-  const loadData = useCallback(async () => {
-    try {
-      const [allCycles, alertesData, allProduits] = await Promise.all([
-        cyclesService.getAll(),
-        alertesService.getNonResolues(),
-        produitsService.getAll().catch(() => [] as ProduitVeterinaire[]),
-      ]);
-      setCycles(allCycles);
-      setAlertes(alertesData);
+  const loadData = useCallback(() => {
+    return Promise.all([
+      cyclesService.getAll(),
+      alertesService.getNonResolues(),
+      produitsService.getAll().catch(() => [] as ProduitVeterinaire[]),
+    ])
+      .then(([allCycles, alertesData, allProduits]) => {
+        setCycles(allCycles);
+        setAlertes(alertesData);
 
-      const enCoursCycles = allCycles.filter((c) => c.statut === 'en_cours');
-      const enCours = enCoursCycles.length > 0 ? enCoursCycles[0] : undefined;
-      const clotures = allCycles.filter((c) => c.statut === 'cloture');
-      setClosedCycles(clotures);
+        const enCoursCycles = allCycles.filter((c) => c.statut === 'en_cours');
+        const enCours = enCoursCycles.length > 0 ? enCoursCycles[0] : undefined;
+        const clotures = allCycles.filter((c) => c.statut === 'cloture');
+        setClosedCycles(clotures);
 
-      if (enCoursCycles.length > 0) {
-        setCurrentCycle(enCours ?? null);
-        const results = await Promise.all(
-          enCoursCycles.map((cy) =>
-            Promise.all([
-              santeService.getByCycle(cy.id),
-              ventesService.getByCycle(cy.id),
-              depensesService.getByCycle(cy.id),
-              stocksService.getByCycle(cy.id),
-              vaccinationsService.getByCycle(cy.id),
-            ])
-          )
-        );
-        const [m, v, d, st, vac] = results.reduce(
-          (acc, [m, v, d, st, vac]) => [
-            [...acc[0], ...m],
-            [...acc[1], ...v],
-            [...acc[2], ...d],
-            [...acc[3], ...st],
-            [...acc[4], ...vac],
-          ],
-          [[], [], [], [], []] as [Mortalite[], Vente[], Depense[], Stock[], Vaccination[]]
-        );
-        setMortalites(m);
-        setVentes(v);
-        setDepenses(d);
-        setStocks(st);
-        setVaccinations(vac);
-        // Dépenses vaccins = produits ACHETÉS durant les cycles en cours
-        // (cycle_achat_id), pas ceux rattachés après transfert des résidus.
-        const enCoursIds = new Set(enCoursCycles.map((cy) => cy.id));
-        setProduitsVet(
-          allProduits.filter((p) => enCoursIds.has(p.cycle_achat_id ?? p.cycle_id ?? ''))
-        );
-      }
-    } catch {
-      toast.error('Erreur lors du chargement des données');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+        if (enCoursCycles.length > 0) {
+          setCurrentCycle(enCours ?? null);
+          return Promise.all(
+            enCoursCycles.map((cy) =>
+              Promise.all([
+                santeService.getByCycle(cy.id),
+                ventesService.getByCycle(cy.id),
+                depensesService.getByCycle(cy.id),
+                stocksService.getByCycle(cy.id),
+                vaccinationsService.getByCycle(cy.id),
+              ])
+            )
+          ).then((results) => {
+            const [m, v, d, st, vac] = results.reduce(
+              (acc, [m, v, d, st, vac]) => [
+                [...acc[0], ...m],
+                [...acc[1], ...v],
+                [...acc[2], ...d],
+                [...acc[3], ...st],
+                [...acc[4], ...vac],
+              ],
+              [[], [], [], [], []] as [Mortalite[], Vente[], Depense[], Stock[], Vaccination[]]
+            );
+            setMortalites(m);
+            setVentes(v);
+            setDepenses(d);
+            setStocks(st);
+            setVaccinations(vac);
+            // Dépenses vaccins = produits ACHETÉS durant les cycles en cours
+            // (cycle_achat_id), pas ceux rattachés après transfert des résidus.
+            const enCoursIds = new Set(enCoursCycles.map((cy) => cy.id));
+            setProduitsVet(
+              allProduits.filter((p) => enCoursIds.has(p.cycle_achat_id ?? p.cycle_id ?? ''))
+            );
+          });
+        }
+        return undefined;
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement des données');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -181,7 +185,11 @@ export default function Dashboard() {
     currentPage * ITEMS_PER_PAGE
   );
 
-  useEffect(() => { setCurrentPage(1); }, [period]);
+  const [prevPeriod, setPrevPeriod] = useState(period);
+  if (prevPeriod !== period) {
+    setPrevPeriod(period);
+    setCurrentPage(1);
+  }
 
   const totalMortalite = mortalites.reduce((sum, m) => sum + Number(m.nombre), 0);
   const effectifVivant = currentCycle
@@ -555,15 +563,15 @@ export default function Dashboard() {
                       <Td color="text.2" fontWeight="medium">Cycle #{c.numero_cycle}</Td>
                       <Td color="text.2">{new Date(c.date_reception).toLocaleDateString('fr-FR')}</Td>
                       <Td color="text.2">{c.effectif_initial}</Td>
-                      <Td color="text.2">{(Number(c.bilan_cout_total) ?? 0).toLocaleString('fr-FR')} KMF</Td>
-                      <Td color="text.2">{(Number(c.bilan_recettes) ?? 0).toLocaleString('fr-FR')} KMF</Td>
+                      <Td color="text.2">{Number(c.bilan_cout_total).toLocaleString('fr-FR')} KMF</Td>
+                      <Td color="text.2">{Number(c.bilan_recettes).toLocaleString('fr-FR')} KMF</Td>
                       <Td>
                         <Text
                           fontWeight="bold"
                           color={(c.bilan_marge ?? 0) >= 0 ? 'success.1' : 'danger.1'}
                           fontSize="sm"
                         >
-                          {(c.bilan_marge ?? 0) >= 0 ? '+' : ''}{(Number(c.bilan_marge) ?? 0).toLocaleString('fr-FR')} KMF
+                          {(c.bilan_marge ?? 0) >= 0 ? '+' : ''}{Number(c.bilan_marge).toLocaleString('fr-FR')} KMF
                         </Text>
                       </Td>
                       <Td>

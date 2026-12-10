@@ -1,18 +1,23 @@
 {
   "name": "avipoul-backend",
   "author": "Lawi Ibrahim",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "private": true,
   "type": "module",
   "main": "src/main.ts",
   "scripts": {
+    "postinstall": "node scripts/patch-swagger.cjs",
     "dev": "nodemon --exec tsx src/main.ts",
     "start": "tsx src/main.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit",
+    "seed:agent-users": "tsx scripts/seed-agent-users.ts",
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
-    "validate-backup": "tsx scripts/validate-backup.ts"
+    "validate-backup": "tsx scripts/validate-backup.ts",
+    "audit": "yarn audit --omit=dev",
+    "audit:json": "yarn audit --json > audit-report.json",
+    "outdated": "yarn outdated"
   },
   "dependencies": {
     "@nestjs/common": "^10.4.15",
@@ -21,12 +26,13 @@
     "@nestjs/passport": "10.0.3",
     "@nestjs/platform-express": "^10.4.15",
     "@nestjs/sequelize": "^10.0.1",
+    "@nestjs/swagger": "^7.1.2",
+    "@nestjs/throttler": "^6.8.0",
     "bcryptjs": "^2.4.3",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.15.1",
     "cors": "^2.8.5",
     "dotenv": "^16.4.5",
-    "multer": "^1.4.5-lts.1",
     "node-cron": "^4.2.1",
     "passport": "0.7.0",
     "passport-jwt": "4.0.1",
@@ -39,6 +45,16 @@
     "tsx": "^4.20.5",
     "winston": "^3.19.0",
     "winston-daily-rotate-file": "^5.0.0"
+  },
+  "resolutions": {
+    "qs": ">=6.16.1",
+    "proxy-addr": ">=2.0.8",
+    "body-parser": ">=1.20.9",
+    "multer": ">=2.5.0",
+    "moment": ">=2.31.0",
+    "uuid": ">=9.0.1",
+    "lodash": ">=4.18.0",
+    "js-yaml": ">=4.3.1"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

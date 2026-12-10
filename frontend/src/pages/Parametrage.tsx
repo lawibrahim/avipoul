@@ -126,7 +126,7 @@ export default function Parametrage() {
       })
       .catch(() => toast.error('Erreur lors du chargement du paramétrage'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [toast]);
 
   useEffect(() => {
     Promise.all([

@@ -32,7 +32,6 @@ import {
   FiBell,
   FiCalendar,
   FiSun,
-  FiSidebar,
   FiMoon,
   FiLogOut,
   FiAlertTriangle,
@@ -48,13 +47,10 @@ import { DrawerCalendar } from '../../utils/DrawerCalendar';
 import { DrawerNotifications } from '../../utils/DrawerNotifications';
 import { UserAvatar } from '../../utils/Avatars';
 import ScrollBar from '../../utils/Scrollbar';
-import logoDark from '../../assets/img/logo-png-3x.png';
-import logoLight from '../../assets/img/logo-png--3x.png';
 import logo from '../../assets/img/logo.png';
 import { cyclesService } from '../../services/cycles.service';
 import { ventesService } from '../../services/ventes.service';
 import { notificationsService, AppNotification } from '../../services/notifications.service';
-import SidebarMobile from './SidebarMobile';
 import { responsiveText } from '../../theme/designTokens';
 import ConfirmModal from '../ConfirmModal';
 import { Search } from '../search/Search';
@@ -69,7 +65,7 @@ interface NavItemProps {
   onClick: () => void;
 }
 
-function NavItem({ icon, label, path, isActive, onClick }: NavItemProps) {
+function NavItem({ icon, label, path: _path, isActive, onClick }: NavItemProps) {
   return (
     <Box
       as="button"
@@ -103,7 +99,6 @@ function NavItem({ icon, label, path, isActive, onClick }: NavItemProps) {
 }
 
 function SidebarHeader() {
-  const { colorMode } = useThemeMode();
   return (
     <HStack justify="space-between" borderBottom="1px solid" borderColor="sidebar.userBorder" px={5} py="9.5px">
       <HStack spacing={2}>
@@ -213,7 +208,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
         }}
       >
       {sections.map((section, sIdx) => {
-        const visibleItems = section.items.filter((item: any) => !role || item.roles.includes(role));
+        const visibleItems = section.items.filter((item) => !role || item.roles.includes(role));
         if (visibleItems.length === 0) return null;
         return (
         <Box key={section.label}>
@@ -230,7 +225,7 @@ function SidebarNav({ onClose }: { onClose?: () => void }) {
             {section.label}
           </Text>
           <VStack spacing={0.5} align="stretch">
-            {visibleItems.map((item: any) => (
+            {visibleItems.map((item) => (
               <Box key={item.path + item.label} position="relative">
                 <NavItem
                   icon={item.icon}
@@ -341,13 +336,13 @@ function Navbar({ onCalculatorOpen, onCalendarOpen, onMobileMenuOpen, isMobileSi
   const [showSearch, setShowSearch] = useState(false);
   const [notifications, setNotifications] = useState<AppNotification[]>([]);
 
-  const fetchNotifications = useCallback(async () => {
-    try {
-      const data = await notificationsService.getAll();
-      setNotifications(data);
-    } catch {
-      // Ignorer : la cloche reste vide si le service est indisponible.
-    }
+  const fetchNotifications = useCallback(() => {
+    notificationsService
+      .getAll()
+      .then(setNotifications)
+      .catch(() => {
+        // Ignorer : la cloche reste vide si le service est indisponible.
+      });
   }, []);
 
   useEffect(() => {

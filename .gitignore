@@ -63,3 +63,33 @@ frontend/src-tauri/target/
 
 # Release notes (auto-generated)
 RELEASE-NOTES*
+
+# Playwright
+.playwright-mcp
+
+# Security scan credentials
+scripts/.env.security
+scripts/*-security*
+
+# ZAP automation config (contains credentials)
+scripts/automation.yaml
+
+# Security scan reports (temporary output)
+security-reports/
+scripts/security-reports/
+
+# Fichiers temporaires de test et artefacts locaux
+frontend/src-tauri-test.tar
+*.tmp
+*.tmp.*
+*.test.tar
+*.test.tar.gz
+*.spec.tar
+*.spec.tar.gz
+*.bak
+*.orig
+
+# Les vrais tests projet et scripts `test-*`, `verify-*`, `seed-*` ne sont pas ignorés.
+
+# Brouillons 
+AVIPOUL-LOCAL-FIRST-POWERSYNC.md

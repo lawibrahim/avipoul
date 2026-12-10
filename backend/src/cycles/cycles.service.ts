@@ -12,6 +12,7 @@ import { ProduitVeterinaire } from '../stocks/produit-veterinaire.entity.js';
 import { Depense } from '../finances/depense.entity.js';
 import { Vente } from '../ventes/vente.entity.js';
 import { Parametrage } from '../parametrages/parametrage.entity.js';
+import { AppLogger } from '../logger/logger.service.js';
 import { Risque } from '../risques/risque.entity.js';
 import { User } from '../auth/user.entity.js';
 import { CreateCycleDto } from './dto/create-cycle.dto.js';
@@ -150,10 +151,11 @@ export class CyclesService {
       transferts = await this.associerResidusAuDernierCycleCloture(
         nouveauCycle,
       );
-    } catch (err) {
-      console.error(
-        '[cycle] Association automatique des résidus du cycle précédent échouée :',
-        err,
+    } catch {
+      AppLogger.error(
+        'Association automatique des résidus du cycle précédent échouée',
+        undefined,
+        'Cycles',
       );
     }
 

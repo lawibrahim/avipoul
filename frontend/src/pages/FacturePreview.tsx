@@ -28,22 +28,23 @@ export default function FacturePreview() {
 
   const toast = useAppToast();
 
-  const loadHtml = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    try {
-      const [htmlRes, v] = await Promise.all([
-        ventesService.exportFactureHtml(id),
-        ventesService.getById(id),
-      ]);
-      setHtmlContent(htmlRes.data as string);
-      setVente(v);
-    } catch {
-      toast.error('Erreur lors du chargement de la facture');
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+  const loadHtml = useCallback(() => {
+    if (!id) return Promise.resolve();
+    return Promise.all([
+      ventesService.exportFactureHtml(id),
+      ventesService.getById(id),
+    ])
+      .then(([htmlRes, v]) => {
+        setHtmlContent(htmlRes.data as string);
+        setVente(v);
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement de la facture');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [id, toast]);
 
   useEffect(() => { loadHtml(); }, [loadHtml]);
 

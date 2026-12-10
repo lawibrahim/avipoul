@@ -1,9 +1,7 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useEffect, useState, useCallback } from 'react';
 import {
   Box,
   Button,
-  Card,
-  CardBody,
   Heading,
   Input,
   Menu,
@@ -19,7 +17,6 @@ import {
   Tr,
   Th,
   Td,
-  Badge,
   IconButton,
   Tooltip,
   Switch,
@@ -73,22 +70,22 @@ export default function Utilisateurs() {
     role: 'employe',
   });
 
-  useEffect(() => {
-    if (user?.role === 'admin') {
-      loadUtilisateurs();
-    }
-  }, [user]);
-
-  if (user?.role !== 'admin') {
-    return <Navigate to="/cycles" replace />;
-  }
-
-  const loadUtilisateurs = () => {
+  const loadUtilisateurs = useCallback(() => {
     utilisateursService.getAll()
       .then(setUtilisateurs)
       .catch(() => toast.error('Erreur lors du chargement des utilisateurs'))
       .finally(() => setLoading(false));
-  };
+  }, [toast]);
+
+  useEffect(() => {
+    if (user?.role === 'admin') {
+      loadUtilisateurs();
+    }
+  }, [user, loadUtilisateurs]);
+
+  if (user?.role !== 'admin') {
+    return <Navigate to="/cycles" replace />;
+  }
 
   const openCreate = () => {
     setEditingId(null);

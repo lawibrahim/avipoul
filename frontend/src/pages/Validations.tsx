@@ -16,7 +16,6 @@ import {
   Th,
   Td,
   Badge,
-  Icon,
   useDisclosure,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
@@ -80,7 +79,7 @@ export default function Validations() {
     risques: [],
   });
   const [focus, setFocus] = useState<string | null>(locationState?.focus ?? null);
-  const [focusCycleId, setFocusCycleId] = useState<string | null>(locationState?.cycleId ?? null);
+  const [focusCycleId] = useState<string | null>(locationState?.cycleId ?? null);
   const [encaisserTarget, setEncaisserTarget] = useState<ValidationVente | null>(null);
   const { isOpen: isEncaisserOpen, onOpen: onEncaisserOpen, onClose: onEncaisserClose } = useDisclosure();
 
@@ -89,16 +88,17 @@ export default function Validations() {
   const mortalitesRef = useRef<HTMLDivElement>(null);
   const risquesRef = useRef<HTMLDivElement>(null);
 
-  const loadData = useCallback(async () => {
-    try {
-      const d = await validationsService.getAVaider();
-      setData(d);
-    } catch {
-      toast.error('Erreur lors du chargement des opérations à valider');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadData = useCallback(() => {
+    return validationsService
+      .getAVaider()
+      .then(setData)
+      .catch(() => {
+        toast.error('Erreur lors du chargement des opérations à valider');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -124,24 +124,33 @@ export default function Validations() {
     if (ref) ref.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   }, [loading, focus, focusCycleId, data, ignored]);
 
-  useEffect(() => {
-    if (loading || !data || !focus) return;
-    const match = (id?: string) => !focusCycleId || id === focusCycleId;
-    let remaining = 0;
-    if (focus === 'all' || focus === 'ventes') {
-      remaining += (data?.ventes || []).filter((v) => !ignored.ventes.includes(v.id) && match(v.cycle_id)).length;
+  const [prevFocusCheck, setPrevFocusCheck] = useState({ loading, data, focus, focusCycleId, ignored });
+  if (
+    prevFocusCheck.loading !== loading ||
+    prevFocusCheck.data !== data ||
+    prevFocusCheck.focus !== focus ||
+    prevFocusCheck.focusCycleId !== focusCycleId ||
+    prevFocusCheck.ignored !== ignored
+  ) {
+    setPrevFocusCheck({ loading, data, focus, focusCycleId, ignored });
+    if (!loading && data && focus) {
+      const match = (id?: string) => !focusCycleId || id === focusCycleId;
+      let remaining = 0;
+      if (focus === 'all' || focus === 'ventes') {
+        remaining += (data?.ventes || []).filter((v) => !ignored.ventes.includes(v.id) && match(v.cycle_id)).length;
+      }
+      if (focus === 'all' || focus === 'stocks') {
+        remaining += (data?.stocks || []).filter((s) => !ignored.stocks.includes(s.id) && match(s.cycle_id)).length;
+      }
+      if (focus === 'all' || focus === 'mortalites') {
+        remaining += (data?.mortalites || []).filter((m) => !ignored.mortalites.includes(m.id) && match(m.cycle_id)).length;
+      }
+      if (focus === 'all') {
+        remaining += (data?.risques || []).filter((r) => !ignored.risques.includes(r.id)).length;
+      }
+      if (remaining === 0) setFocus(null);
     }
-    if (focus === 'all' || focus === 'stocks') {
-      remaining += (data?.stocks || []).filter((s) => !ignored.stocks.includes(s.id) && match(s.cycle_id)).length;
-    }
-    if (focus === 'all' || focus === 'mortalites') {
-      remaining += (data?.mortalites || []).filter((m) => !ignored.mortalites.includes(m.id) && match(m.cycle_id)).length;
-    }
-    if (focus === 'all') {
-      remaining += (data?.risques || []).filter((r) => !ignored.risques.includes(r.id)).length;
-    }
-    if (remaining === 0) setFocus(null);
-  }, [focus, focusCycleId, data, ignored]);
+  }
 
   const ignore = (type: 'ventes' | 'stocks' | 'mortalites' | 'risques', id: string) => {
     setIgnored((prev) => ({ ...prev, [type]: [...prev[type], id] }));

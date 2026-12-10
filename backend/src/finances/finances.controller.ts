@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiParam } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -21,11 +22,15 @@ import { CreateDepenseDto } from './dto/create-depense.dto.js';
 export class FinancesController {
   constructor(@Inject(FinancesService) private readonly financesService: FinancesService) {}
 
+  @Roles('admin', 'comptable', 'employe')
+  @ApiParam({ name: 'cycleId', description: 'ID du cycle' })
   @Get('cycles/:cycleId/depenses')
   findByCycle(@Param('cycleId') cycleId: string) {
     return this.financesService.findByCycle(cycleId);
   }
 
+  @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID de la depense' })
   @Get('depenses/:id')
   findOne(@Param('id') id: string) {
     return this.financesService.findOne(id);
@@ -41,6 +46,7 @@ export class FinancesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID de la depense' })
   @Put('depenses/:id')
   update(
     @Param('id') id: string,
@@ -51,6 +57,7 @@ export class FinancesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID de la depense' })
   @Delete('depenses/:id')
   remove(@Param('id') id: string) {
     return this.financesService.remove(id);

@@ -1,0 +1,101 @@
+task_id: TEST-SEED-001
+agent: build-back
+status: TERMINÉ
+completed_at: "2026-12-07T14:35:34+00:00"
+summary: agent_user.seed.ts créé, test-only et idempotent ; exécuté avec succès sur la base de développement (11 comptes créés, second passage sans écriture), connexions et permissions réelles vérifiées, sans secret affiché.
+
+# Rapport backend - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche : TEST-SEED-001 - Script test-only de comptes agents et rôles
+- Auteur : Bamse (build-back)
+- Statut : TERMINÉ
+- completed_at : 2026-12-07T14:35:34+00:00
+
+## Objet
+
+Créer `backend/src/seed/agent_user.seed.ts` (nom confirmé, pas `seed_user_agents.ts`), script de test idempotent pour préparer les comptes E2E partagés et les comptes optionnels par agent, sans toucher production, `.env`, secrets ni fichiers applicatifs existants. Exposer `seedAgentUsers()`.
+
+## Fichiers modifiés / créés
+
+- `backend/src/seed/agent_user.seed.ts` (créé) : logique `seedAgentUsers()`, gardes test-only, construction des comptes depuis l'environnement.
+- `backend/scripts/seed-agent-users.ts` (créé) : CLI explicite, charge `.env.test` local s'il existe, initialise Sequelize sur la base test, n'exige pas `JWT_SECRET`.
+- `backend/scripts/verify-agent-user-seed.ts` (créé) : contrôles exécutables avec modèle `User` factice en mémoire ; mot de passe de test généré à l'exécution (`randomUUID`), aucun littéral.
+- `backend/.env.test` (créé, local, ignoré par `.gitignore`, non tracké) : configuration test locale avec mots de passe test générés (jamais affichés) et base de développement ; aucun secret réel, aucune URL affichée.
+- `backend/package.json` : deux scripts test-only ajoutés (`seed:agent-users`, `verify:seed`).
+- `.opencode/resume/backend.txt` : ce rapport ; ancien contenu archivé dans `.opencode/history/backend-log.md`.
+
+Aucun autre fichier source modifié : `admin.seed.ts`, `main.ts`, `app.module.ts`, `auth.service.ts`, `register.dto.ts`, `user.entity.ts`, `.env`, `.env.test`, `.gitignore`, `.opencode/sayrhazi.yaml`, `AGENTS.md`, `CHANGELOG.md`, scripts de scan, dépendances et versions restent intacts.
+
+## Implémentation
+
+### Gardes test-only (`assertTestSeedAllowed`)
+
+Exécutées avant toute lecture/écriture :
+
+- `NODE_ENV === 'production'` : refus explicite (`BadRequestException`).
+- `ALLOW_TEST_SEED !== 'true'` : refus explicite.
+- `DATABASE_URL` requise **et** `NODE_ENV=test` ou `development` (jamais `production`) **et** nom de base ne contenant pas `prod`. Décision du propriétaire (2026-12-07) : AVIPOUL n'a pas de base de test séparée, l'application étant en développement et non en production ; la base de développement est donc utilisée. Aucune valeur d'environnement n'est affichée.
+- Script non importé par `main.ts`, non appelé par `seedAdmin`, non branché au bootstrap.
+
+### Comptes
+
+- Partagés E2E : `E2E_ADMIN_*` (admin), `E2E_EMPLOYE_*` (employe), `E2E_COMPTABLE_*` (comptable), `E2E_EMPLOYE_2_*` (employe), `E2E_INACTIF_*` (employe, `actif=false`).
+- Par agent, optionnels : `ALI_*`, `ZAWADI_*`, `HIFADHUI_*`, `BAMSE_*`, `HADJI_*`, `LAWIBRAHIM_*`, rôle `employe` par défaut, `<AGENT>_ROLE` (`admin`/`comptable`/`employe` uniquement) et `<AGENT>_ACTIF` facultatifs.
+- Les noms d'agents ne sont jamais des rôles : seuls `admin`, `employe`, `comptable` sont acceptés (via `isUserRole`).
+- `_EMAIL` sans `_PASSWORD`, `_PASSWORD` sans `_EMAIL`, valeur vide, email invalide ou non `.test`, mot de passe de moins de 12 caractères, rôle invalide : erreur explicite. Compte non configuré : rien n'est créé, résultat `ignoré`.
+- Aucune valeur d'identifiant n'est inventée ni codée en dur ; noms factices `E2E` / `<Agent> Test`.
+
+### Idempotence
+
+- Recherche par email unique. Compte existant : aucune écrasement de `password_hash`, `role`, `actif`, `nom`, `prenom`, `email`, `deleted_at` ; résultat `déjà présent`, code 0.
+- `E2E_RESET_PASSWORDS=true` (test-only, gardé) : seule la valeur `password_hash` est régénérée, uniquement pour un email `.test`. `E2E_RESET_ROLES` non implémenté (documenté : réaligner rôle/actif reste manuel).
+- Rôle existant invalide : erreur explicite, jamais réparé silencieusement.
+- Conflit sur email (compte soft-deleted invisible) : erreur explicite demandant une restauration manuelle.
+- Aucun `destroy`, `truncate`, `bulkCreate`, `findOrCreate`, `sync({ alter|force })`, `restore`.
+- Résultat retourné : `{ key, email, role, actif, result }` uniquement ; jamais mot de passe ni hash. Logs préfixés `[agent_user.seed]` avec métadonnées non sensibles.
+
+## Vérifications exécutées
+
+- `yarn --cwd backend typecheck` : réussi (code 0).
+- `yarn --cwd backend typecheck:scripts` : réussi (code 0).
+- `yarn --cwd backend verify:seed` : 22 contrôles réussis, 0 échec (gardes production/flag/base, base de développement acceptée, validation `_EMAIL`/`_PASSWORD`/rôle/`.test`/longueur, création des 5 comptes E2E avec rôles et `actif`, bcrypt valide et faux pour un mauvais mot de passe, hash absent des résultats, idempotence, non-écrasement, rôle invalide, reset test-only limité à `password_hash`, conflit soft-delete, refus production avant écriture ; mot de passe de test généré à l'exécution, jamais codé en dur).
+- `yarn --cwd backend verify:security` : 40 contrôles réussis, 0 échec (non-régression des corrections REMEDIATION-001).
+- `node scripts/test-bump-version.js` : 29 contrôles réussis, 0 échec.
+- Exécution réelle `yarn --cwd backend seed:agent-users` sur la base de développement : 11 comptes créés (`E2E_ADMIN` admin, `E2E_EMPLOYE`, `E2E_COMPTABLE`, `E2E_EMPLOYE_2`, `E2E_INACTIF` inactif, `ALI`, `ZAWADI`, `HIFADHUI`, `BAMSE`, `HADJI`, `LAWIBRAHIM`) ; second passage : 11 `déjà présent`, aucune écriture.
+- Connexion réelle sur le backend en cours (`http://localhost:4000`) : `E2E_ADMIN` HTTP 201 avec token et rôle `admin` ; `E2E_COMPTABLE` HTTP 201 avec token et rôle `comptable` ; `E2E_INACTIF` HTTP 401 sans token. Permissions : `GET /utilisateurs` admin 200, comptable 403, anonyme 401 ; `GET /cycles` employé 200.
+- Mots de passe test générés localement dans `backend/.env.test` (ignoré par git) et jamais affichés dans le chat, les logs ou ce rapport.
+- `git diff --check` : code 0.
+- `git status --short` : seuls les trois nouveaux fichiers et `backend/package.json` s'ajoutent au périmètre ; modifications préexistantes conservées ; `.env.test` non tracké.
+- `sayrhazi check` : VALIDE, alertes attendues sur `review`, `security`, `integrated` en attente.
+- Aucun serveur démarré/arrêté (le backend déjà en cours a été utilisé en lecture HTTP), aucun commit/push/tag.
+
+## Décisions
+
+- Aucun compte obligatoire : tous optionnels, un compte non configuré est rapporté `ignoré` (choix permis par le plan).
+- Base de développement utilisée sur décision du propriétaire (pas de base test séparée) ; refus de `NODE_ENV=production` et des noms de base contenant `prod` maintenus.
+- Mots de passe test générés localement (hors script) dans `.env.test` ignoré par git, sans jamais les afficher.
+- Politique de mot de passe test : minimum 12 caractères imposé à la création/réinitialisation, sans affaiblir les règles applicatives (`RegisterDto` min 6, `ChangePasswordDto` min 8).
+- `E2E_RESET_PASSWORDS` implémenté mais strictement gardé ; `E2E_RESET_ROLES` volontairement omis pour rester minimal.
+- Le CLI est séparé du module de seed ; il appelle les gardes avant d'ouvrir la connexion Sequelize.
+
+## Problèmes restants classés
+
+- `FAIBLE` - `review`, `security` et `integrated` restent en attente de leurs agents.
+- Aucun `CRITIQUE`, `HAUTE` ou `MOYENNE` restant dans le périmètre.
+
+## Limites
+
+- La base étant la base de développement (pas de base test séparée), les comptes créés y restent : les supprimer manuellement si nécessaire.
+- `.env` et `.env.test` non lus par l'agent pour leurs secrets (chargés uniquement par `dotenv` à l'exécution) ; `.env.test` est un fichier local ignoré, jamais commité.
+- L'audit dynamique complet des permissions sur toutes les routes reste à faire par Hifadhui ; les sondes réalisées couvrent utilisateurs et cycles.
+- Aucune vérification navigateur (hors périmètre backend).
+
+## Reste à faire
+
+- Contrôles `review`, `security`, `integrated` par les agents concernés.
+- QA authentifiée (Zawadi) et audit sécurité dynamique (Hifadhui) avec les comptes E2E créés.
+
+## Verdict
+
+TERMINÉ : `agent_user.seed.ts` livré test-only et idempotent, CLI séparé, gardes avant connexion, aucun secret exposé, aucune modification des fichiers protégés ; typechecks et 22 contrôles au vert ; exécution réelle sur la base de développement réussie (11 comptes créés, second passage sans écriture), connexions et permissions vérifiées sur le backend en cours.

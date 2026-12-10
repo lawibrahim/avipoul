@@ -11,6 +11,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiParam } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -22,6 +23,7 @@ import { CreateVenteDto } from './dto/create-vente.dto.js';
 export class VentesController {
   constructor(@Inject(VentesService) private readonly ventesService: VentesService) {}
 
+  @ApiParam({ name: 'cycleId', description: 'ID du cycle' })
   @Get('cycles/:cycleId/ventes')
   findByCycle(@Param('cycleId') cycleId: string) {
     return this.ventesService.findByCycle(cycleId);
@@ -32,6 +34,7 @@ export class VentesController {
     return this.ventesService.findAll();
   }
 
+  @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Get('ventes/:id')
   findById(@Param('id') id: string) {
     return this.ventesService.findById(id);
@@ -55,6 +58,7 @@ export class VentesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Put('ventes/:id')
   update(
     @Param('id') id: string,
@@ -65,6 +69,7 @@ export class VentesController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Delete('ventes/:id')
   remove(@Param('id') id: string) {
     return this.ventesService.remove(id);

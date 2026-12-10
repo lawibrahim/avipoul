@@ -27,22 +27,23 @@ export default function RapportPreview() {
 
   const toast = useAppToast();
 
-  const loadHtml = useCallback(async () => {
-    if (!id) return;
-    setLoading(true);
-    try {
-      const [htmlRes, c] = await Promise.all([
-        api.get<string>(`/rapports/cycle/${id}/html`, { responseType: 'text' }),
-        cyclesService.getById(id),
-      ]);
-      setHtmlContent(htmlRes.data);
-      setCycle(c);
-    } catch {
-      toast.error('Erreur lors du chargement du rapport');
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+  const loadHtml = useCallback(() => {
+    if (!id) return Promise.resolve();
+    return Promise.all([
+      api.get<string>(`/rapports/cycle/${id}/html`, { responseType: 'text' }),
+      cyclesService.getById(id),
+    ])
+      .then(([htmlRes, c]) => {
+        setHtmlContent(htmlRes.data);
+        setCycle(c);
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement du rapport');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [id, toast]);
 
   useEffect(() => { loadHtml(); }, [loadHtml]);
 

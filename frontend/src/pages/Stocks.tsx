@@ -19,7 +19,6 @@ import {
   Tooltip,
   Menu,
   MenuButton,
-  MenuList,
   MenuItem,
   Badge,
   Tabs,
@@ -96,24 +95,25 @@ export default function Stocks() {
       })
       .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedCycle, toast]);
 
-  const loadStocks = useCallback(async () => {
-    if (!selectedCycle) return;
-    setStocksLoading(true);
-    try {
-      const [data, prods] = await Promise.all([
-        stocksService.getByCycle(selectedCycle),
-        produitsService.getAll(),
-      ]);
-      setStocks(data);
-      setProduits(prods);
-    } catch {
-      toast.error('Erreur lors du chargement des stocks');
-    } finally {
-      setStocksLoading(false);
-    }
-  }, [selectedCycle]);
+  const loadStocks = useCallback(() => {
+    if (!selectedCycle) return Promise.resolve();
+    return Promise.all([
+      stocksService.getByCycle(selectedCycle),
+      produitsService.getAll(),
+    ])
+      .then(([data, prods]) => {
+        setStocks(data);
+        setProduits(prods);
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement des stocks');
+      })
+      .finally(() => {
+        setStocksLoading(false);
+      });
+  }, [selectedCycle, toast]);
 
   useEffect(() => { loadStocks(); }, [loadStocks]);
 
@@ -232,7 +232,12 @@ export default function Stocks() {
     currentDistributionsPage * ITEMS_PER_PAGE,
   );
 
-  useEffect(() => { setAchatsPage(1); setDistributionsPage(1); }, [selectedCycle]);
+  const [prevSelectedCycle, setPrevSelectedCycle] = useState(selectedCycle);
+  if (prevSelectedCycle !== selectedCycle) {
+    setPrevSelectedCycle(selectedCycle);
+    setAchatsPage(1);
+    setDistributionsPage(1);
+  }
 
   if (loading) {
     return <PageLoading fillHeight />;

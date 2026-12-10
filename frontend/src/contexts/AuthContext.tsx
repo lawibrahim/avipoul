@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, useCallback, useRef, ReactNode } from 'react';
+import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
 import { User, authService, matchCredential, saveCredential } from '../services/auth.service';
 import { generateUUID } from '../utils/uuid';
 
@@ -41,37 +41,35 @@ const AuthContext = createContext<AuthContextType | undefined>(undefined);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<User | null>(loadCachedUser);
   const [token, setToken] = useState<string | null>(() => localStorage.getItem('token'));
-  const [loading, setLoading] = useState(true);
-  const userRef = useRef<User | null>(user);
-  userRef.current = user;
-
-  const refreshProfile = useCallback(async () => {
-    try {
-      const profile = await authService.getProfile();
-      if (userRef.current && profile && profile.id !== userRef.current.id) {
-        return;
-      }
-      setUser(profile);
-      localStorage.setItem(CACHED_USER_KEY, JSON.stringify(profile));
-    } catch (err) {
-      if (isAuthError(err)) {
-        setUser(null);
-        setToken(null);
-        localStorage.removeItem('token');
-        localStorage.removeItem(CACHED_USER_KEY);
-      } else {
-        const cached = loadCachedUser();
-        if (cached) setUser(cached);
-      }
-    }
+  const [loading, setLoading] = useState(() => localStorage.getItem('token') !== null);
+  const refreshProfile = useCallback(() => {
+    return authService
+      .getProfile()
+      .then((profile) => {
+        const currentUser = loadCachedUser();
+        if (currentUser && profile && profile.id !== currentUser.id) {
+          return;
+        }
+        setUser(profile);
+        localStorage.setItem(CACHED_USER_KEY, JSON.stringify(profile));
+      })
+      .catch((err) => {
+        if (isAuthError(err)) {
+          setUser(null);
+          setToken(null);
+          localStorage.removeItem('token');
+          localStorage.removeItem(CACHED_USER_KEY);
+        } else {
+          const cached = loadCachedUser();
+          if (cached) setUser(cached);
+        }
+      });
   }, []);
 
   useEffect(() => {
     if (token) {
       localStorage.setItem('token', token);
       refreshProfile().finally(() => setLoading(false));
-    } else {
-      setLoading(false);
     }
   }, [token, refreshProfile]);
 

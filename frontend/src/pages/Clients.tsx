@@ -93,7 +93,7 @@ export default function Clients() {
       .then(setClients)
       .catch(() => toast.error('Erreur lors du chargement des clients'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [toast]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -193,7 +193,11 @@ export default function Clients() {
     currentPage * ITEMS_PER_PAGE
   );
 
-  useEffect(() => { setCurrentPage(1); }, [search, filterType, sortBy]);
+  const [prevFilterKey, setPrevFilterKey] = useState({ search, filterType, sortBy });
+  if (prevFilterKey.search !== search || prevFilterKey.filterType !== filterType || prevFilterKey.sortBy !== sortBy) {
+    setPrevFilterKey({ search, filterType, sortBy });
+    setCurrentPage(1);
+  }
 
   if (loading) {
     return <PageLoading fillHeight />;

@@ -21,7 +21,6 @@ import {
   Td,
   IconButton,
   Tooltip,
-  Textarea,
   Badge,
   Divider,
 } from '@chakra-ui/react';
@@ -82,38 +81,38 @@ export default function Sante() {
       })
       .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedCycle, toast]);
 
-  const loadMortalites = useCallback(async () => {
-    if (!selectedCycle) return;
-    setMortalitesLoading(true);
-    try {
-      const data = await santeService.getByCycle(selectedCycle);
-      setMortalites(data);
-    } catch {
-      toast.error('Erreur lors du chargement des mortalités');
-    } finally {
-      setMortalitesLoading(false);
-    }
-  }, [selectedCycle]);
+  const loadMortalites = useCallback(() => {
+    if (!selectedCycle) return Promise.resolve();
+    return santeService
+      .getByCycle(selectedCycle)
+      .then(setMortalites)
+      .catch(() => {
+        toast.error('Erreur lors du chargement des mortalités');
+      })
+      .finally(() => {
+        setMortalitesLoading(false);
+      });
+  }, [selectedCycle, toast]);
 
-  const loadVaccinations = useCallback(async () => {
-    if (!selectedCycle) return;
-    setVaccinationsLoading(true);
-    try {
-      const data = await vaccinationsService.getByCycle(selectedCycle);
-      setVaccinations(data);
-    } catch {
-      toast.error('Erreur lors du chargement des vaccinations');
-    } finally {
-      setVaccinationsLoading(false);
-    }
-  }, [selectedCycle]);
+  const loadVaccinations = useCallback(() => {
+    if (!selectedCycle) return Promise.resolve();
+    return vaccinationsService
+      .getByCycle(selectedCycle)
+      .then(setVaccinations)
+      .catch(() => {
+        toast.error('Erreur lors du chargement des vaccinations');
+      })
+      .finally(() => {
+        setVaccinationsLoading(false);
+      });
+  }, [selectedCycle, toast]);
 
   useEffect(() => { loadMortalites(); loadVaccinations(); }, [loadMortalites, loadVaccinations]);
 
   useEffect(() => {
-    if (!selectedCycle) { setProduits([]); return; }
+    if (!selectedCycle) return;
     produitsService.getAll(selectedCycle).then(setProduits).catch(() => setProduits([]));
   }, [selectedCycle]);
 

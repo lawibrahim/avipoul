@@ -23,11 +23,12 @@ const ConnectivityContext = createContext<ConnectivityContextType | undefined>(u
 
 export function ConnectivityProvider({ children }: { children: ReactNode }) {
   const { token, user } = useAuth();
+  const role = user?.role;
   const [isOnline, setIsOnline] = useState(() => (typeof navigator !== 'undefined' ? navigator.onLine : true));
   const [lastSyncAt, setLastSyncAt] = useState<string | null>(null);
   const [hydrating, setHydrating] = useState(false);
   const [pendingCount, setPendingCount] = useState(0);
-  const [replaying, setReplaying] = useState(false);
+  const [replaying, setReplaying] = useState(() => isReplaying());
   const [syncProgress, setSyncProgress] = useState(0);
   const [syncError, setSyncError] = useState<string | null>(null);
   const hydratingRef = useRef(false);
@@ -38,7 +39,7 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
     hydratingRef.current = true;
     setHydrating(true);
     try {
-      const result = await hydrateCache(user?.role);
+      const result = await hydrateCache(role);
       if (result.ok) {
         setLastSyncAt(await getLastSyncAt());
       }
@@ -48,43 +49,44 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
       hydratingRef.current = false;
       setHydrating(false);
     }
-  }, [token, user?.role]);
+  }, [token, role]);
 
-  const sync = useCallback(async () => {
-    if (syncingRef.current) return;
+  const sync = useCallback(() => {
+    if (syncingRef.current) return Promise.resolve();
     syncingRef.current = true;
-    setSyncError(null);
-    try {
-      await api.get('/health', { timeout: 4000 });
-      setOnline(true);
-      setIsOnline(true);
-    } catch {
-      setOnline(false);
-      setIsOnline(false);
-      syncingRef.current = false;
-      return;
-    }
-    try {
-      const result = await replayQueue();
-      const pending = await getPendingCount().catch(() => 0);
-      await sendHeartbeat(pending);
-      if (result.ok && (result.replayed > 0 || result.skipped > 0 || result.conflicts > 0)) {
-        window.location.reload();
-        return;
-      }
-      if (!result.ok && result.errors.length > 0) {
-        setSyncError(result.errors[0] ?? null);
-      }
-      await hydrate();
-    } finally {
-      syncingRef.current = false;
-    }
+    return api
+      .get('/health', { timeout: 4000 })
+      .then(
+        () => {
+          setSyncError(null);
+          setOnline(true);
+          setIsOnline(true);
+          return replayQueue().then(async (result) => {
+            const pending = await getPendingCount().catch(() => 0);
+            await sendHeartbeat(pending);
+            if (result.ok && (result.replayed > 0 || result.skipped > 0 || result.conflicts > 0)) {
+              window.location.reload();
+              return;
+            }
+            if (!result.ok && result.errors.length > 0) {
+              setSyncError(result.errors[0] ?? null);
+            }
+            await hydrate();
+          });
+        },
+        () => {
+          setOnline(false);
+          setIsOnline(false);
+        },
+      )
+      .finally(() => {
+        syncingRef.current = false;
+      });
   }, [hydrate]);
 
   useEffect(() => {
     getLastSyncAt().then(setLastSyncAt).catch(() => undefined);
     getPendingCount().then(setPendingCount).catch(() => undefined);
-    setReplaying(isReplaying());
 
     const unsubPending = onSyncQueueChange(setPendingCount);
     const unsubReplay = onReplayChange(setReplaying);

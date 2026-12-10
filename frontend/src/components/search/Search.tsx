@@ -35,12 +35,6 @@ import PoultryBackground from '../PoultryBackground';
 import ScrollBar from '../../utils/Scrollbar';
 import {
   rechercheService,
-  RechercheClient,
-  RechercheCycle,
-  RechercheProduit,
-  RechercheUtilisateur,
-  RechercheVente,
-  RechercheDepense,
   RechercheResultats,
 } from '../../services/recherche.service';
 
@@ -63,27 +57,10 @@ const ROLE_LABELS: Record<string, string> = {
   comptable: 'Comptable',
 };
 
-const PAIEMENT_LABELS: Record<string, string> = {
-  especes: 'Espèces',
-  cheque: 'Chèque',
-  virement: 'Virement',
-  credit: 'Crédit',
-};
-
 const STATUT_PAIEMENT_LABELS: Record<string, string> = {
   paye: 'Payé',
   partiel: 'Partiel',
   impaye: 'Impayé',
-};
-
-const CATEGORIE_LABELS: Record<string, string> = {
-  poulet_vif: 'Poulet vif',
-  poulet_abattu: 'Poulet abattu',
-  poulet_entier: 'Poulet entier',
-  poulet_fermier: 'Poulet fermier',
-  poulet_morceaux: 'Poulet en morceaux',
-  poulet_cuisse: 'Cuisses',
-  poulet_ailes: 'Ailes',
 };
 
 const DEPENSE_CATEGORIE_LABELS: Record<string, string> = {
@@ -176,11 +153,18 @@ export function Search({ isOpen, onClose }: SearchProps) {
     }
   }, []);
 
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
+    if (isOpen) {
+      setQuery('');
+      setResults({ clients: [], cycles: [], produits: [], utilisateurs: [], ventes: [], depenses: [] });
+      setTouched(false);
+    }
+  }
+
   useEffect(() => {
     if (!isOpen) return;
-    setQuery('');
-    setResults({ clients: [], cycles: [], produits: [], utilisateurs: [], ventes: [], depenses: [] });
-    setTouched(false);
     const timer = setTimeout(() => inputRef.current?.focus(), 50);
     return () => clearTimeout(timer);
   }, [isOpen]);
