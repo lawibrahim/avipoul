@@ -1,0 +1,8 @@
+{
+  "name": "glob",
+  "version": "14.0.6",
+  "description": "Minimal synchronous compatibility shim for sequelize-typescript on glob v14.",
+  "main": "index.cjs",
+  "type": "commonjs",
+  "private": true
+}

@@ -52,11 +52,11 @@ jobs:
 
       - name: Audit Backend
         working-directory: backend
-        run: yarn audit --omit=dev
+        run: yarn audit --groups dependencies
 
       - name: Audit Frontend
         working-directory: frontend
-        run: yarn audit --omit=dev
+        run: yarn audit --groups dependencies
 
   bandit:
     runs-on: ubuntu-latest

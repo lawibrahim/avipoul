@@ -4,6 +4,7 @@ import { ExtractJwt, Strategy } from 'passport-jwt';
 import { InjectModel } from '@nestjs/sequelize';
 import { User } from './user.entity.js';
 import { AppLogger } from '../logger/logger.service.js';
+import { requireEnv } from '../common/env.js';
 import { computePasswordVersion, passwordVersionMatches } from './token-version.js';
 
 @Injectable()
@@ -15,7 +16,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
     super({
       jwtFromRequest: ExtractJwt.fromAuthHeaderAsBearerToken(),
       ignoreExpiration: false,
-      secretOrKey: process.env.JWT_SECRET,
+      secretOrKey: requireEnv('JWT_SECRET'),
     });
   }
 
