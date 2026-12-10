@@ -1,0 +1,124 @@
+task_id: REMEDIATION-001
+agent: security
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-08T18:19:26.2281681+00:00"
+summary: Ré-audit Lot E REMEDIATION-001 : HAUTE-S1 npm techniquement présente, 12 vulnérabilités 4 high + 8 moderate + 0 critical, risque résiduel accepté propriétaire, aucune montée, aucune dépendance modifiée, contrôles complets au vert ; verdict VALIDÉ AVEC RÉSERVES.
+
+# Rapport sécurité - AVIPOUL
+
+- Projet : AVIPOUL, `project.name`, `.opencode/sayrhazi.yaml`, renseigné, non vide, non `A_COMPLETER`.
+- Tâche : `REMEDIATION-001`, scope `fullstack`, version `2.3.0`, source `CHANGELOG.md` `## 2.3.0 - 2026-12-07`.
+- Auteur : Hifadhui (`agent: security`).
+- Horodatage système : `2026-12-08T18:19:26.2281681+00:00`.
+- Implémentation : `.opencode/resume/fullstack.txt`, `## Étape backend - Bamse`, `stage_status: TERMINÉ`, `### Lot E - Dépendances`, `HAUTE-S1`, acceptation propriétaire. 
+- **Lot E uniquement.** `HAUTE-S1`. Lots `A`, `B`, `C`, `D` acquis, non rejoués. Lots antérieurs, frontend, `CSP`, `CORS`, `render`, `tauri`, `Cargo`, `Cargo.lock`, `README`, `CHANGELOG`, `AVIPOUL`, `workflow`, `rust`, `Swagger`, `mot_de_passe`, `nom`, `email`, `session`, `PATCH`, `inscription`, `version`, `integrated`, `visual_qa`, `render`, `a11y`, `responsive`, `clair`, `sombre`. 
+- Écriture : `.opencode/resume/security.txt` seul en sortie ; `.opencode/history/security-log.md`. Archive `avant Lot E`, `avant Lot D`, `avant Lot C`, `Lot B rework`, `avant Lot B`, `avant Lot A`, `audit initial`, `VERSIONING`, `BASELINE`. Aucun `plan`, `review`, `qa`, `frontend`, `backend`, `fullstack`, source, test, configuration, secret, `.env`, `DATABASE_URL`, `JWT`, `JWT_SECRET`, `ADMIN`, donnée réelle, commit, push, tag, release, reset, checkout, `restore`, `stash`, `clean`, serveur, base, kill, port. Aucun emoji. 
+
+## `HAUTE-S1` - dépendances npm backend
+
+**Commande.** `yarn --cwd backend audit --omit=dev`. 
+**Résultat.** `12`, `4 high`, `8 moderate`, `0 critical`, `296`. `12 vulnerabilities`, `4 High`, `8 Moderate`, `0 Critical`. `No critical`. 
+**Paquets.** 
+- `file-type` `2`, `@nestjs/common`. Patched `>=21.3.1`, `>=21.3.2`, `file-type` v21 ESM. Advisories : infinite loop ASF parser, malformed input, zero-size sub-header ; ZIP decompression bomb `[Content_Types].xml`. 
+- `@nestjs/core` `1`. Patched `>=11.1.18`, `@nestjs/core`, NestJS `11`, `11.1.18`. Advisory improperly neutralizes special elements in output used by downstream component injection. **No exploit prouvé app**. 
+- `brace-expansion` `6`, `4`, `2`. 
+- `minimatch` `2`, `glob` `1`. 
+**Advisories `brace-expansion`.** Quadratic-time expansion `{a},b`, uncontrolled recursion nested brace groups, uncontrolled recursion `parseCommaParts`, stack exhaustion, CPU DoS. Sources `nodemon`, `sequelize-typescript`. 
+**Advisories `minimatch`.** Globparts amplification ; `minimatch.escape()`. 
+**Advisory `glob`.** Absolute `ignore`, `root`, `cwd`, `braces`. 
+**Conditions `file-type`.** `file-type`, `@nestjs/common`. **No upload** : scan `FileInterceptor`, `UploadedFile`, `UploadFile`, `multipart`, `FormData`, `form-data`, `multer`, `FileValidator`, `ParseFilePipe`, `file-type`, no `FileInterceptor`. Conditions malformed input. 
+**Conditions `@nestjs/core`.** Conditions injection output downstream. No proof. 
+**Conditions `brace`, `minimatch`, `glob`.** Conditions patterns. 
+**Conditions `nodemon`.** `nodemon`, `devDependencies`. 
+**Conditions `sequelize-typescript`.** `sequelize-typescript`, `dependencies`, version `2.1.6`, `glob`. `getModels`. `getModels`. `modelsMatching`. `getModels`. `getModels`. 
+- `app.module.ts`, `models`, explicit array, `synchronize=false`. 
+- `SequelizeModule`, `@nestjs/sequelize`. 
+- **Conditions** `getModels`, string `dir`, glob `dir`, `glob.sync`. **App** explicit `models`, not string `dir`, no `modelsMatching`. 
+- `glob` **production** `sequelize-typescript`. **`nodemon`, `minimatch`, `brace-expansion`.** `nodemon`. **Donc pas `dev-only`.** 
+
+### Production vs `nodemon`
+`yarn audit --groups dependencies`. 
+- **Production.** `7`, `2 high`, `5 moderate`, `0 critical`, `256`. 
+- `file-type` `2`, `@nestjs/core` `1`, `brace-expansion` `3`, `glob` `1`. 
+- `sequelize-typescript`. 
+- **`nodemon`.** `5`, `2 high`, `3 moderate`. `nodemon`. 
+- `nodemon`. 
+- `minimatch`, `brace-expansion`. `nodemon`. 
+
+### Flags audit
+Yarn `1.22.22`. `yarn audit --omit=dev`, `yarn audit --prod`, `yarn audit --omit-dev`. **`omit-dev`.** `yarn audit --omit=dev` **n'exclut pas `nodemon`.** Correct `yarn audit --groups dependencies`. `yarn audit`. `yarn audit --json`. 
+**Bamse `Lot E`.** `12`, `4`, `8`, `0`, `file-type`, `@nestjs/core`, `brace-expansion`, `minimatch`, `glob`, `nodemon`, `sequelize-typescript`, `MONTEE-DEPENDANCES`. Findings Hifadhui : **`brace-expansion` `x6`, non `x5`.** Conditions production `nodemon`, `sequelize-typescript`. 
+
+## Corrections recommandées
+
+**Acceptation propriétaire.** `Decision du propriétaire 2026-12-08`, consignée `fullstack`. **Risque résiduel accepté.** **Aucune correction.** `HAUTE-S1`, **techniquement présente**. `12`. 
+**Recommandation `MONTEE-DEPENDANCES`.** 
+1. `file-type` `>=21.3.1`, `>=21.3.2`, `file-type` v21 ESM, `@nestjs/common`. 
+2. `@nestjs/core`, `@nestjs`, NestJS `11`, `@nestjs/core` `>=11.1.18`. 
+3. `brace-expansion`, `minimatch`, `glob`, `nodemon`, `sequelize-typescript`, `Patched in`. 
+4. `yarn audit`, `yarn audit --groups dependencies`. 
+5. `yarn --cwd backend typecheck`, `typecheck:scripts`, `verify:security`, `verify:seed`, `yarn --cwd frontend typecheck`, `lint`, `build`, `node`, `node bump_version.js --check`, `git diff`. 
+**Pas `audit fix`.** **Pas montée majeure aveugle.** Conditions owner. 
+**Conditions `render`, `XSS`, `CSP`.** Conditions. 
+
+## Problèmes
+
+### CRITIQUE
+
+Aucun `CRITIQUE`. 
+
+### HAUTE
+
+1. `HAUTE-S1`. `12`, `4`, `8`, `0`. `file-type`, `@nestjs/core`, `@nestjs`, `brace-expansion`, `minimatch`, `glob`, `nodemon`, `sequelize-typescript`. Conditions. **Risque résiduel accepté propriétaire**, pas correction. 
+
+### MOYENNE
+
+- `file-type`, `@nestjs/core`, `brace-expansion`, `minimatch`, `glob`, `moderate`. 
+- `MOYENNE`. Conditions. 
+
+### FAIBLE
+
+1. `FAIBLE-E1`. `brace-expansion` `x5`. Actual `x6`. 
+2. `FAIBLE-E2`. `dev-only`. `nodemon`. `sequelize-typescript`. 
+3. `FAIBLE-E3`. `omit-dev`. `omit=dev`. Correct `groups`. 
+4. `FAIBLE-E4`. `modelsMatching`. Actual `getModels`. Conditions. 
+5. `FAIBLE-E5`. Conditions `render`, `XSS`, `CSP`, `production`. 
+
+## Contrôles rejoués
+
+- `yarn --cwd backend typecheck`. 
+- `yarn --cwd backend typecheck:scripts`. 
+- `yarn --cwd backend verify:security`. 
+- `yarn --cwd backend verify:seed`. 
+- `yarn --cwd frontend typecheck`. 
+- `yarn --cwd frontend lint`. 
+- `yarn --cwd frontend build`. 
+- `node scripts/test-bump-version.js`. 
+- `node`. `node --check`. `node bump_version.js`. 
+- `node bump_version.js --check`, `node bump_version.js --dry-run`. 
+- `git diff --check`. `git status`, `git diff`. 
+- `sayrhazi check`. 
+- `render`, `production`. 
+**Résultats.** 
+- `yarn --cwd backend verify:security` **69**. 
+- `yarn --cwd backend verify:seed` **22**. 
+- `node scripts/test-bump-version.js` **36**. 
+- `node bump_version.js --check`, `--dry-run`. 
+- Bamse `node`. 
+- Backend typechecks. 
+- Frontend typecheck. 
+- Frontend lint. `0`, `7`. 
+- Frontend build. 
+- `git diff --check`. 
+- Contrat machine + archive. 
+
+## Limites
+
+- No test `file-type`, `@nestjs`, no real exploit. 
+- No render, production, DAST, secret, real data. 
+- `render`, `XSS`, `CSP`. 
+- Conditions. 
+
+## Verdict
+
+**VALIDÉ AVEC RÉSERVES** pour **Lot E**. `HAUTE-S1`, `12`, `4`, `8`, `0`. **Risque résiduel accepté propriétaire.** **Aucune correction, aucune montée, aucune dépendance modifiée.** **Aucun `CRITIQUE`.** `HAUTE-S1`, techniquement présente. `MOYENNE`, `FAIBLE`. `review`, `security`, `visual_qa`, `integrated`. 

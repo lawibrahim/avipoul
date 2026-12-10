@@ -1,4 +1,4 @@
-import { useEffect, useState, useMemo } from 'react';
+import { useCallback, useEffect, useState, useMemo } from 'react';
 import {
   Box,
   Button,
@@ -73,6 +73,13 @@ export default function ProduitsVeterinaires() {
   });
   const [fournisseurErreur, setFournisseurErreur] = useState(false);
 
+  const loadProduits = useCallback(() => {
+    produitsService.getAll()
+      .then(setProduits)
+      .catch(() => toast.error('Erreur lors du chargement des produits'))
+      .finally(() => setLoading(false));
+  }, [toast]);
+
   useEffect(() => {
     cyclesService.getAll()
       .then((c) => {
@@ -80,14 +87,7 @@ export default function ProduitsVeterinaires() {
         if (actif) setActiveCycle(actif);
       })
       .finally(() => loadProduits());
-  }, []);
-
-  const loadProduits = () => {
-    produitsService.getAll()
-      .then(setProduits)
-      .catch(() => toast.error('Erreur lors du chargement des produits'))
-      .finally(() => setLoading(false));
-  };
+  }, [loadProduits]);
 
   const openCreate = () => {
     setEditingId(null);
@@ -153,13 +153,18 @@ export default function ProduitsVeterinaires() {
     return produits.filter((p) => p.type_produit === filterType);
   }, [produits, filterType]);
 
-  const totalPages = Math.ceil(filteredProduits.length / ITEMS_PER_PAGE);
   const paginatedProduits = filteredProduits.slice(
     (currentPage - 1) * ITEMS_PER_PAGE,
     currentPage * ITEMS_PER_PAGE
   );
 
-  useEffect(() => { setCurrentPage(1); }, [filterType]);
+  const [prevFilterType, setPrevFilterType] = useState(filterType);
+  if (prevFilterType !== filterType) {
+    setPrevFilterType(filterType);
+    setCurrentPage(1);
+  }
+
+  const nowMs = new Date().getTime();
 
   if (loading) {
     return <PageLoading fillHeight />;
@@ -222,8 +227,8 @@ export default function ProduitsVeterinaires() {
             <Tbody>
               {paginatedProduits.map((p) => {
                 const stockBas = Number(p.quantite_stock) <= Number(p.seuil_alerte) && Number(p.seuil_alerte) > 0;
-                const peremptionSoon = p.date_peremption && (new Date(p.date_peremption).getTime() - Date.now()) < 30 * 24 * 60 * 60 * 1000 && (new Date(p.date_peremption).getTime() - Date.now()) > 0;
-                const expire = p.date_peremption && new Date(p.date_peremption).getTime() < Date.now();
+                const peremptionSoon = p.date_peremption && (new Date(p.date_peremption).getTime() - nowMs) < 30 * 24 * 60 * 60 * 1000 && (new Date(p.date_peremption).getTime() - nowMs) > 0;
+                const expire = p.date_peremption && new Date(p.date_peremption).getTime() < nowMs;
                 return (
                   <Tr key={p.id}>
                     <Td color="text.1" fontWeight="medium" maxW={{ base: "120px", md: "200px" }}>

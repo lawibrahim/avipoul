@@ -24,6 +24,7 @@ export class ExportController {
     }).join(';');
   }
 
+  @Roles('admin', 'comptable')
   @Get('cycles')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportCycles(
@@ -78,6 +79,7 @@ export class ExportController {
     }
   }
 
+  @Roles('admin', 'comptable')
   @Get('clients')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportClients(@Res({ passthrough: true }) res: Response) {
@@ -113,6 +115,7 @@ export class ExportController {
     }
   }
 
+  @Roles('admin', 'comptable')
   @Get('ventes')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportVentes(

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Drawer,
   DrawerBody,
@@ -40,30 +40,23 @@ export default function OfflineBanner() {
   const { isOnline, lastSyncAt, hydrating, pendingCount, replaying, syncProgress, syncError, sync } = useConnectivity();
   const [isOpen, setIsOpen] = useState(false);
   const [flashOnline, setFlashOnline] = useState(false);
-  const hideTimerRef = useRef<number | null>(null);
 
   const offline = !isOnline;
   const syncing = hydrating || replaying;
 
+  const [prevSyncing, setPrevSyncing] = useState(syncing);
+  if (prevSyncing !== syncing) {
+    setPrevSyncing(syncing);
+    if (syncing) setFlashOnline(true);
+  }
+
   useEffect(() => {
-    if (syncing) {
-      if (hideTimerRef.current) {
-        window.clearTimeout(hideTimerRef.current);
-        hideTimerRef.current = null;
-      }
-      setFlashOnline(true);
-      return;
-    }
-    if (!flashOnline) return;
-    hideTimerRef.current = window.setTimeout(() => {
+    if (syncing || !flashOnline) return undefined;
+    const id = window.setTimeout(() => {
       setFlashOnline(false);
-      hideTimerRef.current = null;
     }, 5000);
     return () => {
-      if (hideTimerRef.current) {
-        window.clearTimeout(hideTimerRef.current);
-        hideTimerRef.current = null;
-      }
+      window.clearTimeout(id);
     };
   }, [syncing, flashOnline]);
 

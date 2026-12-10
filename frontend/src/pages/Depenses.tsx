@@ -22,7 +22,6 @@ import {
   Td,
   IconButton,
   Tooltip,
-  Textarea,
 } from '@chakra-ui/react';
 import PageLoading from '../components/PageLoading';
 import TableLoading from '../components/TableLoading';
@@ -78,20 +77,20 @@ export default function Depenses() {
       })
       .catch(() => toast.error('Erreur lors du chargement des cycles'))
       .finally(() => setLoading(false));
-  }, []);
+  }, [selectedCycle, toast]);
 
-  const loadDepenses = useCallback(async () => {
-    if (!selectedCycle) return;
-    setDepensesLoading(true);
-    try {
-      const data = await depensesService.getByCycle(selectedCycle);
-      setDepenses(data);
-    } catch {
-      toast.error('Erreur lors du chargement des dépenses');
-    } finally {
-      setDepensesLoading(false);
-    }
-  }, [selectedCycle]);
+  const loadDepenses = useCallback(() => {
+    if (!selectedCycle) return Promise.resolve();
+    return depensesService
+      .getByCycle(selectedCycle)
+      .then(setDepenses)
+      .catch(() => {
+        toast.error('Erreur lors du chargement des dépenses');
+      })
+      .finally(() => {
+        setDepensesLoading(false);
+      });
+  }, [selectedCycle, toast]);
 
   useEffect(() => { loadDepenses(); }, [loadDepenses]);
 

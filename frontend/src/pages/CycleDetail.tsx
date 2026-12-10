@@ -148,10 +148,9 @@ export default function CycleDetail() {
   const [peseeForm, setPeseeForm] = useState<{ semaine: number; poids_moyen_kg: string; date_pesee: string }[]>([]);
   const [peseeLoading, setPeseeLoading] = useState(false);
 
-  const loadData = useCallback(async () => {
-    if (!id) return;
-    try {
-      const [c, s, m, f, p, perf, peseesData] = await Promise.all([
+  const loadData = useCallback(() => {
+    if (!id) return Promise.resolve();
+    return Promise.all([
         cyclesService.getById(id).catch(() => null),
         stocksService.getByCycle(id).catch(() => [] as Stock[]),
         santeService.getByCycle(id).catch(() => [] as Mortalite[]),
@@ -159,8 +158,7 @@ export default function CycleDetail() {
         produitsService.getAll().catch(() => [] as ProduitVeterinaire[]),
         cyclesService.getPerformance(id).catch(() => null),
         cyclesService.getPesees(id).catch(() => [] as PeseeHebdo[]),
-      ]);
-
+      ]).then(([c, s, m, f, p, perf, peseesData]) => {
       if (!c) {
         toast.error('Erreur lors du chargement du cycle');
         return;
@@ -208,12 +206,14 @@ export default function CycleDetail() {
           effectif_vivant: vivant,
         });
       }
-    } catch {
-      toast.error('Erreur lors du chargement des donnees');
-    } finally {
-      setLoading(false);
-    }
-  }, [id]);
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement des donnees');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [id, toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 
@@ -409,10 +409,6 @@ export default function CycleDetail() {
     }
   };
 
-  const handleDeleteStock = async (stockId: string) => {
-    setDeleteStockTargetId(stockId);
-  };
-
   const confirmDeleteStock = async () => {
     if (!deleteStockTargetId || !id) return;
     try {
@@ -545,7 +541,12 @@ export default function CycleDetail() {
     currentDistributionsPage * ITEMS_PER_PAGE,
   );
 
-  useEffect(() => { setAchatsPage(1); setDistributionsPage(1); }, [id]);
+  const [prevCycleId, setPrevCycleId] = useState(id);
+  if (prevCycleId !== id) {
+    setPrevCycleId(id);
+    setAchatsPage(1);
+    setDistributionsPage(1);
+  }
 
   if (loading) {
     return <PageLoading fillHeight />;

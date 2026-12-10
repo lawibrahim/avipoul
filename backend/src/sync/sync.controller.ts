@@ -8,6 +8,8 @@ import {
 } from '@nestjs/common';
 import { IsInt, IsNotEmpty, IsString, Max, Min } from 'class-validator';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
+import { RolesGuard } from '../auth/roles.guard.js';
+import { Roles } from '../auth/roles.decorator.js';
 import { SyncService } from './sync.service.js';
 
 class HeartbeatDto {
@@ -22,10 +24,11 @@ class HeartbeatDto {
 }
 
 @Controller('sync')
+@UseGuards(JwtAuthGuard, RolesGuard)
+@Roles('admin', 'comptable', 'employe')
 export class SyncController {
   constructor(@Inject(SyncService) private readonly syncService: SyncService) {}
 
-  @UseGuards(JwtAuthGuard)
   @Post('heartbeat')
   heartbeat(@Body() dto: HeartbeatDto, @Req() req: { user: { id: string } }) {
     return this.syncService.heartbeat(dto.deviceId, req.user.id, dto.pending);

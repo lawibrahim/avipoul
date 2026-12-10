@@ -26,7 +26,6 @@ import {
   FiAlertTriangle,
 } from 'react-icons/fi';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useThemeMode } from '../../theme/ThemeMode';
 import { useAuth } from '../../contexts/AuthContext';
 import { UserAvatar } from '../../utils/Avatars';
 import logo from '../../assets/img/logo.png';
@@ -43,7 +42,7 @@ interface NavItemProps {
   onClick: () => void;
 }
 
-function NavItem({ icon, label, path, isActive, onClick }: NavItemProps) {
+function NavItem({ icon, label, path: _path, isActive, onClick }: NavItemProps) {
   return (
     <Box
       as="button"
@@ -77,7 +76,6 @@ function NavItem({ icon, label, path, isActive, onClick }: NavItemProps) {
 }
 
 function SidebarHeader() {
-  const { colorMode } = useThemeMode();
   return (
     <HStack justify="space-between" borderBottom="1px solid" borderColor="sidebar.userBorder" px={5} py="9.5px">
       <HStack spacing={2}>
@@ -170,7 +168,7 @@ function SidebarNav() {
   return (
     <VStack spacing={0} align="stretch" flex={1} overflowY="auto" px={2} py={2}>
       {sections.map((section, sIdx) => {
-        const visibleItems = section.items.filter((item: any) => !role || item.roles.includes(role));
+        const visibleItems = section.items.filter((item) => !role || item.roles.includes(role));
         if (visibleItems.length === 0) return null;
         return (
         <Box key={section.label}>
@@ -187,7 +185,7 @@ function SidebarNav() {
             {section.label}
           </Text>
           <VStack spacing={0.5} align="stretch">
-            {visibleItems.map((item: any) => (
+            {visibleItems.map((item) => (
               <Box key={item.path + item.label} position="relative">
                 <NavItem
                   icon={item.icon}

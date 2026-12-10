@@ -1,3 +1,4 @@
+import { useCallback, useMemo } from 'react';
 import { Box, CloseButton, HStack, Icon, Text, useToast } from '@chakra-ui/react';
 import { FiCheckCircle, FiAlertCircle, FiInfo, FiXCircle } from 'react-icons/fi';
 import type { IconType } from 'react-icons';
@@ -59,22 +60,28 @@ export function AppToast({
 export function useAppToast() {
   const toast = useToast();
 
-  const show = (status: ToastStatus, title: string) =>
-    toast({
-      position: 'top-right',
-      duration: 3000,
-      isClosable: true,
-      containerStyle: {
-        minWidth: { base: 0, md: 300 },
-        maxWidth: { base: 'calc(100vw - 16px)', md: 560 },
-      },
-      render: ({ onClose }) => <AppToast status={status} title={title} onClose={onClose} />,
-    });
+  const show = useCallback(
+    (status: ToastStatus, title: string) =>
+      toast({
+        position: 'top-right',
+        duration: 3000,
+        isClosable: true,
+        containerStyle: {
+          minWidth: { base: 0, md: 300 },
+          maxWidth: { base: 'calc(100vw - 16px)', md: 560 },
+        },
+        render: ({ onClose }) => <AppToast status={status} title={title} onClose={onClose} />,
+      }),
+    [toast],
+  );
 
-  return {
-    success: (title: string) => show('success', title),
-    error: (title: string) => show('error', title),
-    info: (title: string) => show('info', title),
-    warning: (title: string) => show('warning', title),
-  };
+  return useMemo(
+    () => ({
+      success: (title: string) => show('success', title),
+      error: (title: string) => show('error', title),
+      info: (title: string) => show('info', title),
+      warning: (title: string) => show('warning', title),
+    }),
+    [show],
+  );
 }

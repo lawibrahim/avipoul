@@ -8,6 +8,7 @@ import { MouvementStock } from '../stocks/mouvement-stock.entity.js';
 import { Mortalite } from '../sante/mortalite.entity.js';
 import { Depense } from '../finances/depense.entity.js';
 import { Vaccination } from '../sante/vaccination.entity.js';
+import { AppLogger } from '../logger/logger.service.js';
 
 const GRACE_MINUTES = Number(process.env.SYNC_GRACE_MINUTES || 30);
 export const SYNC_GRACE_MS = GRACE_MINUTES * 60 * 1000;
@@ -58,8 +59,8 @@ export class SyncService implements OnModuleInit {
           updated_at timestamptz NOT NULL DEFAULT now()
         )
       `);
-    } catch (err) {
-      console.error('[sync] Création de la table devices échouée :', err);
+    } catch {
+      AppLogger.error('Création de la table devices échouée', undefined, 'Sync');
     }
   }
 

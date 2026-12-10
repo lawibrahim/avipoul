@@ -1,0 +1,71 @@
+# Configuration locale de Sayrhazi.
+# Ce fichier décrit le projet courant ; il ne lance aucun service.
+workflow:
+  name: Sayrhazi # Ne pas modifier
+  version: "0.18.0" # Ne pas modifier
+
+project:
+  name: AVIPOUL
+  description: Système de gestion intégré d'une exploitation de poulets de chair : cycles de production, stocks, santé, ventes, finances, alertes et rapports PDF. Interface web React et application de bureau Windows via Tauri.
+  type: application # application | website | api | library | other
+
+agents:
+  # Noms d'affichage des agents, modifiables librement par projet.
+  # Les fichiers agent/*.md et les roles restent stables : seul le nom presente change.
+  architect: Lawibrahim
+  builder-front: Ali
+  builder-back: Bamse
+  reviewer: Hadji
+  security: Hifadhui
+  qa: Zawadi
+
+technical:
+  language: TypeScript # Le service PDF (pdf-service/) est écrit en Python
+  framework: React + Vite + Chakra UI (frontend), NestJS (backend), FastAPI (service PDF)
+  database_type: postgresql # postgresql | mongodb | sqlite | mysql | none (moteur, pas le nom)
+  database_driver: sequelize # sequelize | prisma | typeorm | pg | mongoose | knex | drizzle | none (librairie d'acces)
+  database_name: avipoul # Nom de la base (null si database_type: none)
+  package_manager: yarn # npm
+
+commands:
+  # Deux dépôts Node distincts : aucun package.json à la racine.
+  # Dépendances Python : pip install -r pdf-service/requirements.txt
+  install: yarn --cwd backend install && yarn --cwd frontend install
+  # Frontend sur http://localhost:5173.
+  # À lancer à part : yarn --cwd backend dev (port 4000) et uvicorn main:app --reload --port 8000 dans pdf-service/
+  dev: yarn --cwd frontend dev
+  # Le backend ne produit pas de build : il se vérifie avec yarn --cwd backend typecheck
+  build: yarn --cwd frontend build
+  # Aucune suite de tests automatisés déclarée : commandes de vérification disponibles
+  test: yarn --cwd backend typecheck && yarn --cwd frontend typecheck
+  # ESLint n'est configuré que dans le dépôt frontend
+  lint: yarn --cwd frontend lint
+
+runtime:
+  # URL locale du projet (utilisee par Zawadi pour la QA). Ajuster selon la stack : Vite 5173, Next.js 3000, Nest.js 3001... Mettre null si aucun serveur local.
+  local_url: http://localhost:5173
+
+quality:
+  security_audit_required_by_default: true
+  visual_qa_required: true
+  design_required: false
+  required_checks: []
+
+skills:
+  # Skills Sayrhazi : doctrine modulaire chargee par les agents (docs/skills.md).
+  # mode off (defaut) ne charge rien ; manuel charge enabled + les ids declares
+  # dans plan.txt (`skills: [id]`). disabled est absolu, jamais reintroduit.
+  mode: off
+  enabled: []
+  disabled: []
+
+session:
+  # Politique de rotation des sessions OpenCode (watcher). OpenCode est l'unique
+  # autorité sur les métriques du contexte (tokens, fenêtre, compaction) ;
+  # Sayrhazi ne consomme que ces données et applique son propre seuil.
+  max_usage: 85 # pourcentage d'usage au-delà duquel une nouvelle session est ouverte
+
+integration:
+  docker_required: false
+  docker_reason: null
+  playwright_available: true

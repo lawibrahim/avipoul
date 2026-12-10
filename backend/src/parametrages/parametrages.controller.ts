@@ -10,6 +10,7 @@ import {
   Req,
   UseGuards,
 } from '@nestjs/common';
+import { ApiParam } from '@nestjs/swagger';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
@@ -21,11 +22,13 @@ import { UpdateParametrageDto } from './dto/update-parametrage.dto.js';
 export class ParametragesController {
   constructor(@Inject(ParametragesService) private readonly parametragesService: ParametragesService) {}
 
+  @Roles('admin', 'comptable', 'employe')
   @Get('current')
   getCurrent() {
     return this.parametragesService.getActif();
   }
 
+  @Roles('admin', 'comptable', 'employe')
   @Get()
   getActif() {
     return this.parametragesService.getActif();
@@ -47,6 +50,7 @@ export class ParametragesController {
   }
 
   @Roles('admin')
+  @ApiParam({ name: 'id', description: 'ID du parametrage' })
   @Patch(':id')
   update(
     @Param('id') id: string,

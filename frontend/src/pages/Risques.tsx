@@ -14,7 +14,6 @@ import {
   Text,
   VStack,
   HStack,
-  SimpleGrid,
   Table,
   Thead,
   Tbody,
@@ -49,13 +48,6 @@ const CATEGORIES = [
   { value: 'approvisionnement', label: 'Approvisionnement' },
 ];
 
-const CATEGORY_COLORS: Record<string, string> = {
-  sanitaire: 'red.400',
-  financier: 'blue.400',
-  marche: 'purple.400',
-  approvisionnement: 'orange.400',
-};
-
 export default function Risques() {
   const { user } = useAuth();
   const canManage = user?.role !== 'employe';
@@ -76,16 +68,17 @@ export default function Risques() {
     actif: true,
   });
 
-  const loadData = useCallback(async () => {
-    try {
-      const data = await risquesService.getAll();
-      setRisques(data);
-    } catch {
-      toast.error('Erreur lors du chargement des risques');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadData = useCallback(() => {
+    return risquesService
+      .getAll()
+      .then(setRisques)
+      .catch(() => {
+        toast.error('Erreur lors du chargement des risques');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [toast]);
 
   useEffect(() => { loadData(); }, [loadData]);
 

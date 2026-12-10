@@ -36,7 +36,7 @@ export class User extends Model {
   @Column({
     type: DataType.TEXT,
     allowNull: false,
-    defaultValue: 'admin',
+    defaultValue: 'employe',
   })
   declare role: string;
 

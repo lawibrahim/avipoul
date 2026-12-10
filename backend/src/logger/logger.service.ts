@@ -2,6 +2,7 @@ import winston from 'winston';
 import DailyRotateFile from 'winston-daily-rotate-file';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { safeMessage, safeTrace, scrubRecord } from '../common/safe-log.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const LOGS_DIR = path.resolve(__dirname, '../../logs');
@@ -36,31 +37,40 @@ class AppLoggerImpl {
   }
 
   log(message: string, context?: string) {
-    this.winston.info(message, { context });
+    this.winston.info(safeMessage(message, 1000), { context });
   }
 
   error(message: string, trace?: string, context?: string) {
-    this.winston.error(message, { trace, context });
+    this.winston.error(safeMessage(message, 1000), {
+      trace: safeTrace(trace),
+      context,
+    });
   }
 
   warn(message: string, context?: string) {
-    this.winston.warn(message, { context });
+    this.winston.warn(safeMessage(message, 1000), { context });
   }
 
   debug(message: string, context?: string) {
-    this.winston.debug(message, { context });
+    this.winston.debug(safeMessage(message, 1000), { context });
   }
 
   verbose(message: string, context?: string) {
-    this.winston.verbose(message, { context });
+    this.winston.verbose(safeMessage(message, 1000), { context });
   }
 
   auth(message: string, meta?: Record<string, unknown>) {
-    this.winston.info(message, { context: 'Auth', ...meta });
+    this.winston.info(safeMessage(message, 500), {
+      context: 'Auth',
+      ...scrubRecord(meta),
+    });
   }
 
   http(message: string, meta?: Record<string, unknown>) {
-    this.winston.info(message, { context: 'HTTP', ...meta });
+    this.winston.info(safeMessage(message, 500), {
+      context: 'HTTP',
+      ...scrubRecord(meta),
+    });
   }
 }
 

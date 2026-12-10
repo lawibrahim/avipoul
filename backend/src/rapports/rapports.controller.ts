@@ -1,17 +1,102 @@
 import { Controller, Get, Param, Res, UseGuards } from '@nestjs/common';
+import { ApiParam } from '@nestjs/swagger';
 import { Response } from 'express';
 import { InjectConnection } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
+import { randomUUID } from 'node:crypto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
+import { AppLogger } from '../logger/logger.service.js';
+import { safeFilename } from '../common/safe-log.js';
+import {
+  PdfServiceError,
+  PdfServiceTimeoutError,
+  postJsonToPdfService,
+  readHtmlResponse,
+  readPdfResponse,
+} from './pdf-client.js';
 
 const PDF_SERVICE_URL = process.env.PDF_SERVICE_URL || 'http://localhost:8000';
+const PDF_UNAVAILABLE = "Le service de génération PDF n'est pas disponible";
+const HTML_UNAVAILABLE = "Le service de rendu HTML n'est pas disponible";
+const PDF_TIMEOUT_MESSAGE = "Le service de génération PDF n'a pas répondu à temps";
+const HTML_TIMEOUT_MESSAGE = "Le service de rendu HTML n'a pas répondu à temps";
 
 @Controller('rapports')
 @UseGuards(JwtAuthGuard, RolesGuard)
 export class RapportsController {
   constructor(@InjectConnection() private readonly sequelize: Sequelize) {}
+
+  /**
+   * Relaie une requete PDF sans jamais renvoyer le corps d'erreur du service
+   * externe : message generique + errorId (header) correle aux logs assainis.
+   */
+  private async forwardPdf(
+    res: Response,
+    route: string,
+    payload: unknown,
+    filename: string,
+  ): Promise<void> {
+    const errorId = randomUUID();
+    try {
+      const response = await postJsonToPdfService(PDF_SERVICE_URL, route, payload);
+      const pdf = await readPdfResponse(response);
+      res.set({
+        'Content-Type': 'application/pdf',
+        'Content-Disposition': `attachment; filename="${safeFilename(filename, 'document')}.pdf"`,
+      });
+      res.send(pdf);
+    } catch (error) {
+      this.sendExternalError(
+        res,
+        errorId,
+        'PDF',
+        route,
+        error,
+        PDF_UNAVAILABLE,
+        PDF_TIMEOUT_MESSAGE,
+      );
+    }
+  }
+
+  private async forwardHtml(res: Response, route: string, payload: unknown): Promise<void> {
+    const errorId = randomUUID();
+    try {
+      const response = await postJsonToPdfService(PDF_SERVICE_URL, route, payload);
+      const html = await readHtmlResponse(response);
+      res.set({ 'Content-Type': 'text/html; charset=utf-8' });
+      res.send(html);
+    } catch (error) {
+      this.sendExternalError(
+        res,
+        errorId,
+        'HTML',
+        route,
+        error,
+        HTML_UNAVAILABLE,
+        HTML_TIMEOUT_MESSAGE,
+      );
+    }
+  }
+
+  private sendExternalError(
+    res: Response,
+    errorId: string,
+    kind: 'PDF' | 'HTML',
+    route: string,
+    error: unknown,
+    unavailableMessage: string,
+    timeoutMessage: string,
+  ): void {
+    const timedOut = error instanceof PdfServiceTimeoutError;
+    // Seul un message interne maitrise est journalise ; le client recoit
+    // un texte generique et l'errorId pour la correlation.
+    const reason = error instanceof PdfServiceError ? error.message : 'erreur inconnue';
+    AppLogger.error(`[${errorId}] Échec ${kind} (${route}) : ${reason}`, undefined, 'Rapports');
+    res.set({ 'X-Error-Id': errorId });
+    res.status(timedOut ? 504 : 503).send(timedOut ? timeoutMessage : unavailableMessage);
+  }
 
   private async buildPayload(id: string) {
     const cycles = await this.sequelize.query(
@@ -121,13 +206,12 @@ export class RapportsController {
     };
   }
 
+  @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get('cycle/:id/pdf')
   async getCyclePdf(@Param('id') id: string, @Res() res: Response) {
-    console.log('[PDF] Début génération pour cycle:', id);
-
     const payload = await this.buildPayload(id);
     if (!payload) {
-      console.log('[PDF] Cycle non trouvé pour id:', id);
       res.status(404).send('Cycle non trouvé');
       return;
     }
@@ -137,41 +221,16 @@ export class RapportsController {
       return;
     }
 
-    console.log('[PDF] Appel service PDF:', PDF_SERVICE_URL);
-
-    let response: globalThis.Response;
-    try {
-      response = await fetch(`${PDF_SERVICE_URL}/rapport-cycle`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch (error) {
-      console.log('[PDF] Erreur fetch:', error);
-      res.status(503).send('Le service de génération PDF n\'est pas disponible');
-      return;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => 'Erreur inconnue');
-      console.log('[PDF] Erreur service PDF:', response.status, errorBody);
-      res.status(503).send(`Erreur du service PDF (${response.status}): ${errorBody}`);
-      return;
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    const pdfBuffer = Buffer.from(arrayBuffer);
-
-    console.log('[PDF] PDF généré avec succès, taille:', pdfBuffer.length, 'octets');
-
-    res.set({
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="rapport-cycle-${payload.cycle.numero_cycle || id}.pdf"`,
-    });
-
-    res.send(pdfBuffer);
+    await this.forwardPdf(
+      res,
+      '/rapport-cycle',
+      payload,
+      `rapport-cycle-${payload.cycle.numero_cycle || id}`,
+    );
   }
 
+  @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get('cycle/:id/html')
   async getCycleHtml(@Param('id') id: string, @Res() res: Response) {
     const payload = await this.buildPayload(id);
@@ -180,31 +239,7 @@ export class RapportsController {
       return;
     }
 
-    let response: globalThis.Response;
-    try {
-      response = await fetch(`${PDF_SERVICE_URL}/rapport-cycle-html`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch (error) {
-      res.status(503).send('Le service de rendu HTML n\'est pas disponible');
-      return;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => 'Erreur inconnue');
-      res.status(503).send(`Erreur du service HTML (${response.status}): ${errorBody}`);
-      return;
-    }
-
-    const html = await response.text();
-
-    res.set({
-      'Content-Type': 'text/html; charset=utf-8',
-    });
-
-    res.send(html);
+    await this.forwardHtml(res, '/rapport-cycle-html', payload);
   }
 
   private async buildFacturePayload(venteId: string) {
@@ -320,8 +355,6 @@ export class RapportsController {
   }
 
   private async buildFactureGroupeePayload(clientId: string, cycleId: string) {
-    console.log('[buildFactureGroupeePayload] Recherche ventes pour clientId:', clientId, 'cycleId:', cycleId);
-
     const rows = await this.sequelize.query(
       `SELECT v.*, c.nom AS client_nom, c.type_client AS client_type, c.contact AS client_contact,
               c.email AS client_email, c.adresse AS client_adresse,
@@ -333,8 +366,6 @@ export class RapportsController {
        ORDER BY v.date ASC`,
       { replacements: { clientId, cycleId }, type: 'SELECT' },
     );
-
-    console.log('[buildFactureGroupeePayload] Résultat:', (rows as any[]).length, 'vente(s) trouvée(s)');
 
     if (!(rows as any[]).length) return null;
 
@@ -420,138 +451,56 @@ export class RapportsController {
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'clientId', description: 'ID du client' })
+  @ApiParam({ name: 'cycleId', description: 'ID du cycle' })
   @Get('facture-groupee/:clientId/:cycleId/pdf')
   async getFactureGroupeePdf(
     @Param('clientId') clientId: string,
     @Param('cycleId') cycleId: string,
     @Res() res: Response,
   ) {
-    console.log('[PDF Facture Groupée] Début génération pour client:', clientId, 'cycle:', cycleId);
-
     const payload = await this.buildFactureGroupeePayload(clientId, cycleId);
     if (!payload) {
-      console.log('[PDF Facture Groupée] Aucune vente trouvée pour client:', clientId, 'cycle:', cycleId);
       res.status(404).send('Aucune vente trouvée pour ce client et ce cycle');
       return;
     }
 
-    let response: globalThis.Response;
-    try {
-      response = await fetch(`${PDF_SERVICE_URL}/facture`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch {
-      res.status(503).send('Le service de génération PDF n\'est pas disponible');
-      return;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => 'Erreur inconnue');
-      res.status(503).send(`Erreur du service PDF (${response.status}): ${errorBody}`);
-      return;
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    const pdfBuffer = Buffer.from(arrayBuffer);
-
-    res.set({
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="facture-${payload.facture.numero}.pdf"`,
-    });
-
-    res.send(pdfBuffer);
+    await this.forwardPdf(res, '/facture', payload, `facture-${payload.facture.numero}`);
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'clientId', description: 'ID du client' })
+  @ApiParam({ name: 'cycleId', description: 'ID du cycle' })
   @Get('facture-groupee/:clientId/:cycleId/html')
   async getFactureGroupeeHtml(
     @Param('clientId') clientId: string,
     @Param('cycleId') cycleId: string,
     @Res() res: Response,
   ) {
-    console.log('[HTML Facture Groupée] Début rendu pour client:', clientId, 'cycle:', cycleId);
-
     const payload = await this.buildFactureGroupeePayload(clientId, cycleId);
     if (!payload) {
-      console.log('[HTML Facture Groupée] Aucune vente trouvée pour client:', clientId, 'cycle:', cycleId);
       res.status(404).send('Aucune vente trouvée pour ce client et ce cycle');
       return;
     }
 
-    let response: globalThis.Response;
-    try {
-      response = await fetch(`${PDF_SERVICE_URL}/facture-html`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch {
-      res.status(503).send('Le service de rendu HTML n\'est pas disponible');
-      return;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => 'Erreur inconnue');
-      res.status(503).send(`Erreur du service HTML (${response.status}): ${errorBody}`);
-      return;
-    }
-
-    const html = await response.text();
-
-    res.set({ 'Content-Type': 'text/html; charset=utf-8' });
-    res.send(html);
+    await this.forwardHtml(res, '/facture-html', payload);
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Get('facture/:id/pdf')
   async getFacturePdf(@Param('id') id: string, @Res() res: Response) {
-    console.log('[PDF Facture] Début génération pour vente:', id);
-
     const payload = await this.buildFacturePayload(id);
     if (!payload) {
-      console.log('[PDF Facture] Vente non trouvée pour id:', id);
       res.status(404).send('Vente non trouvée');
       return;
     }
 
-    console.log('[PDF Facture] Appel service PDF:', PDF_SERVICE_URL);
-
-    let response: globalThis.Response;
-    try {
-      response = await fetch(`${PDF_SERVICE_URL}/facture`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch (error) {
-      console.log('[PDF Facture] Erreur fetch:', error);
-      res.status(503).send('Le service de génération PDF n\'est pas disponible');
-      return;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => 'Erreur inconnue');
-      console.log('[PDF Facture] Erreur service PDF:', response.status, errorBody);
-      res.status(503).send(`Erreur du service PDF (${response.status}): ${errorBody}`);
-      return;
-    }
-
-    const arrayBuffer = await response.arrayBuffer();
-    const pdfBuffer = Buffer.from(arrayBuffer);
-
-    console.log('[PDF Facture] PDF généré avec succès, taille:', pdfBuffer.length, 'octets');
-
-    res.set({
-      'Content-Type': 'application/pdf',
-      'Content-Disposition': `attachment; filename="facture-${payload.facture.numero || id}.pdf"`,
-    });
-
-    res.send(pdfBuffer);
+    await this.forwardPdf(res, '/facture', payload, `facture-${payload.facture.numero || id}`);
   }
 
   @Roles('admin', 'comptable')
+  @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Get('facture/:id/html')
   async getFactureHtml(@Param('id') id: string, @Res() res: Response) {
     const payload = await this.buildFacturePayload(id);
@@ -560,30 +509,6 @@ export class RapportsController {
       return;
     }
 
-    let response: globalThis.Response;
-    try {
-      response = await fetch(`${PDF_SERVICE_URL}/facture-html`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-    } catch (error) {
-      res.status(503).send('Le service de rendu HTML n\'est pas disponible');
-      return;
-    }
-
-    if (!response.ok) {
-      const errorBody = await response.text().catch(() => 'Erreur inconnue');
-      res.status(503).send(`Erreur du service HTML (${response.status}): ${errorBody}`);
-      return;
-    }
-
-    const html = await response.text();
-
-    res.set({
-      'Content-Type': 'text/html; charset=utf-8',
-    });
-
-    res.send(html);
+    await this.forwardHtml(res, '/facture-html', payload);
   }
 }

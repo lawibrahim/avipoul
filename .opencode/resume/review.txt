@@ -1,0 +1,125 @@
+task_id: REMEDIATION-001
+agent: reviewer
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-08T23:09:00+00:00"
+summary: Revue de l'état courant après les lots A à E de Bamse : lots A à D conformes dans le code et par les contrôles rejoués (69 vérifications de sécurité), lot E clos par acceptation propriétaire d'un risque npm résiduel inchangé, avec des réserves de CSP, de couverture réelle et de détails à transmettre aux contrôles visual_qa et integrated.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : REMEDIATION-001 - Résolution des problèmes restants
+- Version examinée : version applicative `2.3.0`
+- Scope : `fullstack`
+- Rapport d'implémentation : `.opencode/resume/fullstack.txt` (section frontend d'Ali, `stage_status: TERMINÉ` ; section backend de Bamse, `stage_status: TERMINÉ`, mise à jour 2026-12-08T18:01:17+00:00, lots A à E)
+- Consigne de revue : `.opencode/resume/plan.txt`, section « Prochain lot - Hadji, review, puis stop » et « Suite restante » (Lawibrahim)
+- Audits de sécurité repris comme acquis : `security.txt` de Hifadhui par lot (lot A `VALIDÉ AVEC RÉSERVES`, lot B `VALIDÉ`, lot C `VALIDÉ AVEC RÉSERVES`, lot D `VALIDÉ AVEC RÉSERVES` avec réserves `MOYENNE` non bloquantes, lot E `VALIDÉ AVEC RÉSERVES` sur risque résiduel accepté). La review qualité ne remplace pas ces audits et ne rend pas de verdict de sécurité.
+- Auteur : Hadji (agent `reviewer`)
+- Date : 2026-12-08T23:09:00+00:00
+- Ancien rapport : review REMEDIATION-001 du 2026-12-07T17:18:15+00:00 (`VALIDÉ AVEC RÉSERVES`), intégralement archivé dans `.opencode/history/review-log.md` avant remplacement.
+- Portée : qualité de l'état courant livré par Ali et Bamse, incluant les corrections Hadji antérieures (HAUTE-1, MOYENNE-1) et les lots A à E répondant à l'audit de Hifadhui. Aucun code source, script, test, donnée, commit, push ou tag modifié par cette review. TEST-SEED-001 reste une tâche backend séparée, non revu ici ; seul son contrôle en mémoire a été exécuté.
+
+## Nature du travail examiné
+
+Revue complète de l'état courant demandée par Lawibrahim après livraison des lots A à E par Bamse. Le lot A durcit les erreurs et les logs (`http-safe-messages.ts`, `AllExceptionsFilter`, `safe-log.ts`), le lot B borne le client PDF en streaming et masque les erreurs externes (`pdf-client.ts`, `RapportsController`), le lot C durcit les écritures de `bump_version.js` (temporaires exclusifs nettoyés, restauration best-effort explicite, verrou, sorties assainies), le lot D centralise CORS, CSP et en-têtes de sécurité (`http-security.ts`, `main.ts`), et le lot E constate l'inventaire npm résiduel clos par acceptation explicite du propriétaire le 2026-12-08, sans montée de version ni modification de dépendances.
+
+## Vérifications réalisées
+
+Exécutions et inspections de la review, le 2026-12-08 :
+
+- Lot A dans le code : `safeHttpError` ne renvoie un message 4xx que s'il appartient à l'allowlist de 31 littéraux (`SAFE_4XX_MESSAGES`), sinon un générique par statut avec `errorCode` stable ; en `5xx`, message générique et aucun détail ; le filtre ne journalise que `[errorId] méthode URL-sans-query → statut` (`all-exceptions.filter.ts:34-39`) ; `scrubRecord` applique une allowlist de clés et masque le reste, `safeUrl` retire query et fragment, `maskIp` masque l'adresse. Le drift allowlist/source est couvert par un contrôle dédié au vert.
+- Lot B dans le code : `readLimitedBody` lit par `getReader()`, contrôle `byteLength` avant accumulation, annule le flux dès dépassement (PDF 20 Mio, HTML 5 Mio), borne un `Content-Length` faux ou absent par la borne réelle, libère le corps sur rejet anticipé, distingue le délai pendant la lecture en `PdfServiceTimeoutError` ; MIME strict par égalité exacte après `split(';')` (`pdf-client.ts:31-34`) et signature `%PDF-` vérifiée ; le contrôleur répond `503` générique ou `504` générique avec `X-Error-Id`, sans corps, statut ni trace externe, et `safeFilename` pour `Content-Disposition`.
+- Lot C dans le code : temporaires créés en `wx` (`O_EXCL`) avec `randomUUID`, nettoyés si `write`/`fsync`/`close`/`rename` échoue, confinement revérifié juste avant le `rename` (`bump_version.js:330-375`) ; restauration des cibles déjà écrites avec détails structurés (`appliedTargets`, `unrestoredTargets`, `partialApplication`) et message honnête de restauration partielle (`bump_version.js:383-429`) ; verrou `.bump_version.lock` en `O_EXCL`, libéré en `finally` ; `sanitizeOutput` appliqué aux valeurs réfléchies (lignes 68-75, 226, 236, 283, 315, 416, 572).
+- Lot D dans le code : `parseCorsOrigins` rejette `*` exact, valide les origines http(s) et retire les doublons (`http-security.ts:14-46`) ; `buildConnectSrc` dérive les sources de l'environnement, localhost hors production seulement ; `buildCspContent` impose `script-src 'self'` sans `unsafe-inline` ni `unsafe-eval`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'` ; `buildSecurityHeaders` retire `X-XSS-Protection`, ajoute `Permissions-Policy`, `COOP`, `COEP`, `CORP`, `Cache-Control: no-store` et HSTS en production seulement ; `main.ts` applique les en-têtes à toutes les réponses et `Pragma: no-cache` sur `/auth` (lignes 53-83).
+- DTO durci (FAIBLE-S1) : `UpdateUtilisateurDto` rejette `null` sur tous les champs texte (`@ValidateIf` au lieu de `@IsOptional`), `nom` et `email` vides après trim sont rejetés, `prenom`/`telephone`/`adresse` vides restent acceptés pour effacement. HAUTE-1 et MOYENNE-1 restent corrigées dans le code relu.
+- `yarn --cwd backend typecheck` : code `0`. `yarn --cwd backend typecheck:scripts` : code `0`. `yarn --cwd backend verify:security` : code `0`, **69 contrôles réussis, 0 échec** (contrats auth et utilisateurs, allowlist 4xx et absence de drift, assainissement logs, CORS/CSP/headers, client et contrôleur PDF y compris timeout pendant le corps et MIME strict).
+- `yarn --cwd backend verify:seed` : code `0`, 22 contrôles réussis sur modèle factice en mémoire ; aucune écriture de seed lancée par la review.
+- `node --check bump_version.js` : code `0`. `node bump_version.js --check` et `--dry-run` : code `0`, `Version courante : 2.3.0`, cinq cibles `INCHANGE`. `node scripts/test-bump-version.js` : code `0`, **36 contrôles réussis, 0 échec** ; le contrôle de refus symlink signale toujours des privilèges insuffisants sur cette machine et n'exerce pas l'assertion.
+- `yarn --cwd frontend typecheck` : code `0`. `yarn --cwd frontend lint` : code `0`, 0 erreur et 7 avertissements `react-refresh/only-export-components`. `yarn --cwd frontend build` : code `0`, aucune alerte de chunk (plus gros chunk `vendor-charts` 380,77 kB) ; seul l'avertissement Yarn « No license field » subsiste.
+- Lot E rejoué partiellement par la review : `yarn --cwd backend audit --omit=dev` renvoie **12 vulnérabilités** (8 moderate, 4 high, 0 critical, 296 paquets audités, code de sortie 12), identique à l'inventaire consigné ; aucune dépendance n'a été modifiée. Le détail `yarn audit --groups dependencies` (7 avis en production selon Hifadhui) n'a pas été rejoué et reste repris de l'audit de sécurité.
+- `git diff --check` : code `0`. `git status --short` inspecté (102 lignes) : état préexistant et travaux préservés, aucun commit, push, tag, `checkout`, `reset`, `stash` ou `clean` effectué par la review.
+- `sayrhazi check` : code `0`, `VALIDE avec 4 alerte(s)`.
+- Non rejoués : appel réel au service PDF, réponses HTTP réelles du backend, observation navigateur, application Tauri, test DAST. Repris comme acquis : verdicts Hifadhui par lot et observation `/login` d'Ali (précédente), présentés comme tels et jamais comme des exécutions de la review.
+
+## Problèmes
+
+### CRITIQUE
+
+- Aucun `CRITIQUE` restant vérifié, en cohérence avec les audits de Hifadhui et la correction de l'inscription publique (rôle forcé `employe`, injection de `role` rejetée dans les 69 contrôles rejoués).
+
+### HAUTE
+
+1. HAUTE-S1 (lot E) — vulnérabilités npm techniquement présentes, risque accepté par le propriétaire.
+   - Preuve : `yarn --cwd backend audit --omit=dev` rejoué par la review renvoie 12 vulnérabilités (4 high, 8 moderate, 0 critical) ; décision d'acceptation du propriétaire consignée le 2026-12-08 dans la section lot E du rapport backend et confirmée par le verdict de Hifadhui ; aucune montée ni modification de dépendances dans ce lot.
+   - Impact : le risque n'est pas corrigé, il est accepté. L'exploitabilité reste bornée (aucun upload de fichier dans l'application pour `file-type`, pas d'exploit prouvé pour l'avis `@nestjs/core` selon l'audit), mais les correctifs existent et la dette demeure.
+   - Correction recommandée : ouvrir la tâche `MONTEE-DEPENDANCES` déjà recommandée (Nest 11, `file-type` 21 ESM, outillage `brace-expansion`/`minimatch`/`glob`) ; la présente review ne rouvre pas l'acceptation du propriétaire.
+
+### MOYENNE
+
+2. MOYENNE-S3 (lot D) — CSP style et CSP bureau incomplètes.
+   - Preuve : `style-src 'self' 'unsafe-inline'` conservé (`http-security.ts:76`), justifié par Emotion/Chakra et les modèles PDF ; `tauri.csp` reste du ressort frontend (Ali) et aucune application Tauri n'a été lancée ni testée.
+   - Impact : protection contre l'injection de styles affaiblie en production ; politique bureau non activée faute de preuve réelle.
+   - Correction recommandée : trancher `nonce`/`hash` contre acceptation explicite avec Hifadhui ; activer une CSP Tauri seulement après test réel de l'application de bureau (Ali, puis QA Zawadi).
+
+3. Couverture limitée aux fonctions et contrôles isolés.
+   - Preuve : 69 contrôles de sécurité, 36 contrôles bump et 22 contrôles seed rejoués sans base ni serveur ; les en-têtes, CORS et la CSP sont vérifiés comme fonctions pures, pas sur des réponses HTTP réelles ; aucun appel au service PDF réel, aucune page authentifiée observée dans cette review.
+   - Impact : un écart d'intégration (ordre des middlewares, `COEP`/`CORP` sur les réponses réelles, rendu PDF/HTML) ne serait pas détecté par ces contrôles.
+   - Correction recommandée : QA visuelle de Zawadi sur session connectée (rapports, PDF, édition utilisateur), puis contrôle `integrated` avec réponses HTTP réelles ; ne pas présenter ces contrôles isolés comme des tests de bout en bout.
+
+### FAIBLE
+
+4. Message utilisateur corrompu : `crǸer` au lieu de « créer ».
+   - Preuve : `backend/src/ventes/ventes.service.ts:142` émet « Un client est obligatoire pour crǸer une vente », repris tel quel dans l'allowlist (`http-safe-messages.ts:40`) ; déjà signalé par Hifadhui au lot A.
+   - Impact : texte fautif renvoyé au client ; entorse à la typographie française exigée. L'allowlist et la source étant cohérentes, le message passe, mais le client voit le caractère corrompu.
+   - Correction recommandée : corriger les deux occurrences en « créer » et laisser le contrôle de drift valider.
+
+5. Validation CORS et `connect-src` partielles sur les motifs wildcard.
+   - Preuve : `parseCorsOrigins` ne rejette que la valeur exacte `*` (`http-security.ts:25`) ; une origine comme `http://*` ou `http://*.example` passerait la validation `URL` ; `buildConnectSrc` accepte l'origine de `PDF_SERVICE_URL` sans rejeter un hôte wildcard (réserves FAIBLE-D1 et FAIBLE-D2 de Hifadhui).
+   - Impact : une origine wildcard malformée pourrait élargir `connect-src` au-delà de l'intention ; risque faible en l'absence d'exploitation d'une telle configuration.
+
+6. Sorties de `bump_version.js` : `sanitizeOutput` ne masque pas les motifs de secret.
+   - Preuve : `bump_version.js:68-75` neutralise ANSI/OSC, contrôles et longueur, mais un secret imprimable passé en ancienne version serait affiché tel quel (réserve FAIBLE-C3 de Hifadhui).
+   - Impact : une valeur sensible saisie dans une cible de versioning pourrait apparaître dans la sortie CLI locale ; exposition limitée à l'opérateur.
+
+7. Restauration et verrou de `bump_version.js` best-effort.
+   - Preuve : restauration partielle possible si une écriture et sa restauration échouent toutes deux (`bump_version.js:397-421`, message honnête sans prétention transactionnelle) ; verrou résiduel bloquant sans reprise automatique (lignes 441-445) ; nettoyage des temporaires en `EPERM`/`EACCES` non garanti ; le test symlink n'est toujours pas exercé sous Windows (privilèges insuffisants dans les 36 contrôles).
+   - Impact : en cas d'échec multiple, certaines cibles peuvent rester à l'ancienne version ; le message liste les cibles non restaurées, ce qui borne le risque.
+
+8. Forme d'erreur incohérente sur les réponses directes des rapports.
+   - Preuve : `RapportsController` répond encore en texte brut (`404`/`400`, `rapports.controller.ts:215`, `220`, `464`, `495`) alors que les erreurs du filtre reviennent en `{ statusCode, message, errorCode, errorId }`.
+   - Impact : contrat d'erreur hétérogène côté client sur ces routes ; comportement préexistant, non modifié par le lot B (qui ne touche que le relais PDF/HTML).
+
+9. Inventaire du lot E à préciser.
+   - Preuve : le rapport backend compte `brace-expansion` x5 et présente l'outillage comme « développement uniquement » ; l'audit de Hifadhui relève `brace-expansion` x6, une présence en production via `sequelize-typescript`, et que `--omit=dev` n'exclut pas `nodemon` (commande correcte : `--groups dependencies`, non rejouée par la review).
+   - Impact : précision documentaire de l'acceptation ; le total de 12 avis est confirmé par rejeu de la review.
+
+10. Points frontend et traçabilité déjà connus.
+    - 7 avertissements `react-refresh/only-export-components` au lint (Fast Refresh en développement), avertissement Yarn « No license field » (choix du propriétaire), avertissements React Router « future flags » non réobservés ici.
+    - Blocs machine dupliqués en tête de la section frontend du `fullstack.txt` (lignes 3 à 18) et vérifications backend répétées dans le rapport (lignes 159 à 178) : impact limité à la lecture automatique, les deux `stage_status: TERMINÉ` restant lisibles.
+
+## Points conformes
+
+- Lot A : allowlist 4xx sans réflexion de message brut, de tableau, de stack ou de corps externe ; logs limités à l'identifiant, la méthode, l'URL sans query et le statut ; métadonnées journalisées par allowlist de clés.
+- Lot B : lecture PDF/HTML bornée en streaming avant accumulation, MIME strict, signature vérifiée, timeout pendant la lecture mappé en `504`, erreurs externes masquées en `503`/`504` avec `X-Error-Id`.
+- Lot C : écritures atomiques par fichier en `wx`/`O_EXCL` avec nettoyage, restauration explicite, verrou anti-concurrence, sorties assainies ; `--check`/`--dry-run` en code `0` sans écriture.
+- Lot D : `*` exact rejeté en CORS, CSP scripts stricte, `connect-src` dérivé de l'environnement, en-têtes durcis sans `X-XSS-Protection`, HSTS en production seulement.
+- Lot E : inventaire rejoué identique (12 avis, 0 critical), aucune dépendance modifiée, acceptation du propriétaire consignée des deux côtés (backend et audit de sécurité).
+- Corrections antérieures toujours au vert dans les 69 contrôles rejoués : HAUTE-1, MOYENNE-1, inscription publique sans rôle, throttling, `JWT_SECRET`, révocation JWT, matrice de rôles.
+- Frontend : typecheck, lint à 0 erreur et build sans alerte de chunk rejoués ; versioning `2.3.0` aligné sur les cinq cibles.
+
+## Recommandations
+
+1. Laisser Zawadi réaliser la QA visuelle `REMEDIATION` (session connectée, rapports PDF/HTML, édition utilisateur, inscription) puis le contrôle `integrated` avec réponses HTTP réelles ; aucun rendu ne se déduit du code.
+2. Ouvrir la tâche `MONTEE-DEPENDANCES` pour résorber HAUTE-S1 plutôt que de prolonger l'acceptation ; trancher la CSP (`style-src`, `tauri.csp`) avec Hifadhui, Ali et un test Tauri réel.
+3. Corriger `crǸer` en « créer » aux deux endroits (FAIBLE-4), rejeter tout hôte wildcard en CORS et dans `PDF_SERVICE_URL` (FAIBLE-5), et rejouer le test symlink en CI ou avec privilèges.
+4. Harmoniser la forme d'erreur des réponses directes des rapports avec le format du filtre, sans changer les statuts ni les messages métier.
+
+## Limites de la review
+
+- Audit de sécurité non refait : les verdicts de Hifadhui par lot sont repris comme acquis ; aucun test DAST, aucune réponse HTTP réelle, aucun appel au service PDF réel, aucune observation navigateur, aucune application Tauri lancée par la review.
+- `yarn audit --groups dependencies` non rejoué (réserve FAIBLE-9 reprise de l'audit) ; l'inventaire `--omit=dev` a été rejoué et confirme le total de 12 avis.
+- Aucun serveur démarré, arrêté ou redémarré ; aucune base sollicitée ; aucun port occupé ; aucune donnée réelle utilisée. TEST-SEED-001 non revu (tâche séparée) : seul `verify:seed` en mémoire a été exécuté.
+- Les contrôles `visual_qa` et `integrated` du plan restent à réaliser ; la présente review ne vaut pas leur clôture.
+
+## Verdict
+
+VALIDÉ AVEC RÉSERVES : l'état courant après les lots A à E est conforme sur le périmètre revu — lot A (allowlist 4xx, logs assainis), lot B (PDF borné et masqué), lot C (écritures atomiques honnêtes), lot D (CORS/CSP/headers centralisés) vérifiés dans le code et par les contrôles rejoués (69 vérifications de sécurité, 36 contrôles bump, typechecks, lint et build au vert), lot E clos par l'acceptation explicite du propriétaire d'un risque npm résiduel rejoué à l'identique (12 avis, 0 critical) — sans aucun `CRITIQUE` restant vérifié. Les réserves portent sur HAUTE-S1 techniquement présente mais acceptée, la CSP style et bureau (MOYENNE-S3), la couverture limitée aux contrôles isolés sans preuve HTTP ni rendu réel, et les points FAIBLE relevés (`crǸer`, wildcards CORS, restauration best-effort, forme d'erreur des rapports). Conformément à la consigne du plan, la review s'arrête ici : la suite appartient à Zawadi (`visual_qa`) puis au contrôle `integrated`. Aucun code source modifié, aucun commit, push, tag ou release effectué par cette review.

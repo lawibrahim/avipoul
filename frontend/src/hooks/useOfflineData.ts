@@ -19,21 +19,30 @@ export function useOfflineData<T>(fetcher: () => Promise<T>): OfflineDataResult<
     fetcherRef.current = fetcher;
   }, [fetcher]);
 
+  const load = useCallback(() => {
+    return fetcherRef
+      .current()
+      .then((result) => {
+        setError(null);
+        setData(result);
+      })
+      .catch((e) => {
+        setError(e instanceof Error ? e.message : 'Erreur de chargement');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
   const refetch = useCallback(async () => {
     setLoading(true);
     setError(null);
-    try {
-      setData(await fetcherRef.current());
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erreur de chargement');
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+    await load();
+  }, [load]);
 
   useEffect(() => {
-    refetch();
-  }, [refetch, isOnline]);
+    load();
+  }, [load, isOnline]);
 
   return { data, loading, error, refetch };
 }

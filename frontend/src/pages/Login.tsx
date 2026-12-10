@@ -15,8 +15,6 @@ import {
 } from '@chakra-ui/react';
 import { FiEye, FiEyeOff, FiMoon, FiSun } from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
-import logoDark from '../assets/img/logo-png-3x.png';
-import logoLight from '../assets/img/logo-png--3x.png';
 import logo from '../assets/img/logo.png';
 import { useThemeMode } from '../theme/ThemeMode';
 import PoultryBackground from '../components/PoultryBackground';

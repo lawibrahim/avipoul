@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Drawer,
   DrawerBody,
@@ -58,50 +58,59 @@ export function DrawerCalendar({ isOpen, onClose }: DrawerCalendarProps) {
     return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
   }, []);
 
-  const loadData = async () => {
-    setLoading(true);
-    try {
-      const cycles = await cyclesService.getAll();
-      const enCours = cycles.find((c) => c.statut === 'en_cours');
-      if (!enCours) {
+  const loadData = useCallback(() => {
+    return cyclesService
+      .getAll()
+      .then((cycles) => {
+        const enCours = cycles.find((c) => c.statut === 'en_cours');
+        if (!enCours) {
+          setCycleNumero(null);
+          setDistributions({});
+          return undefined;
+        }
+        setCycleNumero(Number(enCours.numero_cycle));
+        return stocksService.getByCycle(enCours.id).then((stocks: Stock[]) => {
+          const sortiesAliment = stocks.filter(
+            (s) => s.sens === 'sortie' && s.type_stock === 'aliment'
+          );
+          const map: Record<string, JourDistribution> = {};
+          for (const s of sortiesAliment) {
+            const key = String(s.date).slice(0, 10);
+            const qte = Number(s.quantite);
+            const existing = map[key];
+            if (existing) {
+              existing.totalKg += qte;
+              existing.entrees.push({ sous_type: s.sous_type, quantite: qte });
+            } else {
+              map[key] = { totalKg: qte, entrees: [{ sous_type: s.sous_type, quantite: qte }] };
+            }
+          }
+          setDistributions(map);
+        });
+      })
+      .catch(() => {
         setCycleNumero(null);
         setDistributions({});
-        return;
-      }
-      setCycleNumero(Number(enCours.numero_cycle));
-      const stocks: Stock[] = await stocksService.getByCycle(enCours.id);
-      const sortiesAliment = stocks.filter(
-        (s) => s.sens === 'sortie' && s.type_stock === 'aliment'
-      );
-      const map: Record<string, JourDistribution> = {};
-      for (const s of sortiesAliment) {
-        const key = String(s.date).slice(0, 10);
-        const qte = Number(s.quantite);
-        const existing = map[key];
-        if (existing) {
-          existing.totalKg += qte;
-          existing.entrees.push({ sous_type: s.sous_type, quantite: qte });
-        } else {
-          map[key] = { totalKg: qte, entrees: [{ sous_type: s.sous_type, quantite: qte }] };
-        }
-      }
-      setDistributions(map);
-    } catch {
-      setCycleNumero(null);
-      setDistributions({});
-    } finally {
-      setLoading(false);
-    }
-  };
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
 
-  useEffect(() => {
+  const [prevIsOpen, setPrevIsOpen] = useState(isOpen);
+  if (prevIsOpen !== isOpen) {
+    setPrevIsOpen(isOpen);
     if (isOpen) {
       const d = new Date();
       setView({ year: d.getFullYear(), month: d.getMonth() });
+    }
+  }
+
+  useEffect(() => {
+    if (isOpen) {
       loadData();
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [isOpen]);
+  }, [isOpen, loadData]);
 
   const cells = useMemo(() => {
     const firstDay = new Date(view.year, view.month, 1);

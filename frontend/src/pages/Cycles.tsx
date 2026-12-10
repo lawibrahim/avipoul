@@ -32,11 +32,6 @@ const PHASE_LABELS: Record<string, string> = {
   nettoyage: 'Nettoyage',
 };
 
-const STATUT_COLORS: Record<string, string> = {
-  en_cours: 'success.1',
-  cloture: 'text.3',
-};
-
 export default function Cycles() {
   const [cycles, setCycles] = useState<Cycle[]>([]);
   const [loading, setLoading] = useState(true);
@@ -185,8 +180,4 @@ export default function Cycles() {
       )}
     </VStack>
   );
-}
-
-function Center({ children }: { children: React.ReactNode }) {
-  return <Box display="flex" justifyContent="center" py={20}>{children}</Box>;
 }

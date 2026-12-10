@@ -4,6 +4,7 @@ import { QueryTypes } from 'sequelize';
 import { Conflit } from './conflit.entity.js';
 import { User } from '../auth/user.entity.js';
 import { CreateConflitDto } from './dto/create-conflit.dto.js';
+import { AppLogger } from '../logger/logger.service.js';
 
 const CREATE_TABLE_SQL = `
   CREATE TABLE IF NOT EXISTS conflits (
@@ -49,8 +50,8 @@ export class ConflitsService implements OnModuleInit {
         CREATE INDEX IF NOT EXISTS conflits_record_idx
           ON conflits (entity, record_id)
       `);
-    } catch (err) {
-      console.error('[conflits] Création de la table échouée :', err);
+    } catch {
+      AppLogger.error('Création de la table conflits échouée', undefined, 'Conflits');
     }
   }
 
@@ -109,8 +110,8 @@ export class ConflitsService implements OnModuleInit {
             ? metadata
             : Number((metadata as { rowCount?: number } | null)?.rowCount ?? 0);
         inserted += Number.isFinite(count) ? count : 0;
-      } catch (err) {
-        console.error('[conflits] Insertion échouée :', err);
+      } catch {
+        AppLogger.error('Insertion de conflits échouée', undefined, 'Conflits');
       }
     }
     return { inserted };

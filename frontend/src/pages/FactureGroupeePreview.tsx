@@ -29,24 +29,25 @@ export default function FactureGroupeePreview() {
 
   const toast = useAppToast();
 
-  const loadHtml = useCallback(async () => {
-    if (!clientId || !cycleId) return;
-    setLoading(true);
-    try {
-      const [htmlRes, c, cy] = await Promise.all([
-        ventesService.exportFactureGroupeeHtml(clientId, cycleId),
-        clientsService.getById(clientId),
-        cyclesService.getById(cycleId),
-      ]);
-      setHtmlContent(htmlRes.data as string);
-      setClient(c);
-      setCycle(cy);
-    } catch {
-      toast.error('Erreur lors du chargement de la facture groupée');
-    } finally {
-      setLoading(false);
-    }
-  }, [clientId, cycleId]);
+  const loadHtml = useCallback(() => {
+    if (!clientId || !cycleId) return Promise.resolve();
+    return Promise.all([
+      ventesService.exportFactureGroupeeHtml(clientId, cycleId),
+      clientsService.getById(clientId),
+      cyclesService.getById(cycleId),
+    ])
+      .then(([htmlRes, c, cy]) => {
+        setHtmlContent(htmlRes.data as string);
+        setClient(c);
+        setCycle(cy);
+      })
+      .catch(() => {
+        toast.error('Erreur lors du chargement de la facture groupée');
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, [clientId, cycleId, toast]);
 
   useEffect(() => { loadHtml(); }, [loadHtml]);
 
