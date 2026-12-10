@@ -19,6 +19,9 @@ jobs:
         with:
           node-version: '20'
           cache: 'yarn'
+          cache-dependency-path: |
+            backend/yarn.lock
+            frontend/yarn.lock
 
       - name: Frontend — Install & Lint
         working-directory: frontend
@@ -43,6 +46,9 @@ jobs:
         with:
           node-version: '20'
           cache: 'yarn'
+          cache-dependency-path: |
+            backend/yarn.lock
+            frontend/yarn.lock
 
       - name: Audit Backend
         working-directory: backend
