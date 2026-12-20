@@ -43,6 +43,10 @@ export class User extends Model {
   @Column({ type: DataType.BOOLEAN, allowNull: false, defaultValue: true })
   declare actif: boolean;
 
+  /** Ferme du compte. NULL uniquement pour le superadmin plateforme. */
+  @Column({ type: DataType.UUID, allowNull: true })
+  declare ferme_id: string | null;
+
   @CreatedAt
   @Column({ type: DataType.DATE, allowNull: false })
   declare created_at: Date;

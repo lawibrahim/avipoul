@@ -1,10 +1,12 @@
-import { Controller, Get, Header, Query, Res, UseGuards, Logger } from '@nestjs/common';
+import { Controller, Get, Header, Query, Req, Res, UseGuards, Logger } from '@nestjs/common';
 import { Response } from 'express';
 import { InjectConnection } from '@nestjs/sequelize';
 import { Sequelize } from 'sequelize-typescript';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard.js';
 import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
+import { requireFermeId } from '../common/ferme-scope.js';
 
 @Controller('export')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -28,6 +30,7 @@ export class ExportController {
   @Get('cycles')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportCycles(
+    @Req() req: { user: AuthenticatedUser },
     @Res({ passthrough: true }) res: Response,
     @Query('period') period?: string,
   ) {
@@ -40,8 +43,8 @@ export class ExportController {
       ];
 
       let cycles: any[] = await this.sequelize.query(
-        `SELECT * FROM cycles WHERE statut = 'cloture' ORDER BY date_reception DESC`,
-        { type: 'SELECT' },
+        `SELECT * FROM cycles WHERE statut = 'cloture' AND ferme_id = :fermeId ORDER BY date_reception DESC`,
+        { replacements: { fermeId: requireFermeId(req.user) }, type: 'SELECT' },
       );
 
       const periodNum = period ? parseInt(period, 10) : undefined;
@@ -82,7 +85,10 @@ export class ExportController {
   @Roles('admin', 'comptable')
   @Get('clients')
   @Header('Content-Type', 'text/csv; charset=utf-8')
-  async exportClients(@Res({ passthrough: true }) res: Response) {
+  async exportClients(
+    @Req() req: { user: AuthenticatedUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     try {
       const BOM = '\uFEFF';
       const headers = [
@@ -90,8 +96,8 @@ export class ExportController {
       ];
 
       const clients: any[] = await this.sequelize.query(
-        `SELECT * FROM clients WHERE deleted_at IS NULL ORDER BY nom ASC`,
-        { type: 'SELECT' },
+        `SELECT * FROM clients WHERE deleted_at IS NULL AND ferme_id = :fermeId ORDER BY nom ASC`,
+        { replacements: { fermeId: requireFermeId(req.user) }, type: 'SELECT' },
       );
 
       const rows = clients.map((c) => this.buildCsvRow([
@@ -119,6 +125,7 @@ export class ExportController {
   @Get('ventes')
   @Header('Content-Type', 'text/csv; charset=utf-8')
   async exportVentes(
+    @Req() req: { user: AuthenticatedUser },
     @Res({ passthrough: true }) res: Response,
     @Query('cycleId') cycleId?: string,
     @Query('statut') statut?: string,
@@ -131,8 +138,12 @@ export class ExportController {
       ];
 
       let sql = `SELECT * FROM ventes`;
-      const replacements: Record<string, string> = {};
-      const conditions: string[] = [];
+      const replacements: Record<string, string> = {
+        fermeId: requireFermeId(req.user),
+      };
+      const conditions: string[] = [
+        `cycle_id IN (SELECT id FROM cycles WHERE ferme_id = :fermeId)`,
+      ];
 
       if (cycleId) {
         conditions.push(`cycle_id = :cycleId`);
@@ -208,15 +219,19 @@ export class ExportController {
   @Roles('admin')
   @Get('donnees-brutes')
   @Header('Content-Type', 'text/csv; charset=utf-8')
-  async exportDonneesBrutes(@Res({ passthrough: true }) res: Response) {
+  async exportDonneesBrutes(
+    @Req() req: { user: AuthenticatedUser },
+    @Res({ passthrough: true }) res: Response,
+  ) {
     try {
       const BOM = '\uFEFF';
       const sections: string[] = [];
+      const fermeId = requireFermeId(req.user);
 
       sections.push('=== CYCLES ===');
       const cycles: any[] = await this.sequelize.query(
-        `SELECT * FROM cycles ORDER BY numero_cycle ASC`,
-        { type: 'SELECT' },
+        `SELECT * FROM cycles WHERE ferme_id = :fermeId ORDER BY numero_cycle ASC`,
+        { replacements: { fermeId }, type: 'SELECT' },
       );
       sections.push(this.buildCsvRow([
         'id', 'numero_cycle', 'date_reception', 'effectif_initial',
@@ -238,8 +253,8 @@ export class ExportController {
       sections.push('');
       sections.push('=== MORTALITES ===');
       const mortalites: any[] = await this.sequelize.query(
-        `SELECT * FROM mortalites ORDER BY date ASC`,
-        { type: 'SELECT' },
+        `SELECT m.* FROM mortalites m JOIN cycles cy ON m.cycle_id = cy.id WHERE cy.ferme_id = :fermeId ORDER BY m.date ASC`,
+        { replacements: { fermeId }, type: 'SELECT' },
       );
       sections.push(this.buildCsvRow(['id', 'cycle_id', 'date', 'nombre', 'cause']));
       for (const m of mortalites) {
@@ -249,8 +264,8 @@ export class ExportController {
       sections.push('');
       sections.push('=== VENTES ===');
       const ventes: any[] = await this.sequelize.query(
-        `SELECT * FROM ventes ORDER BY date ASC`,
-        { type: 'SELECT' },
+        `SELECT v.* FROM ventes v JOIN cycles cy ON v.cycle_id = cy.id WHERE cy.ferme_id = :fermeId ORDER BY v.date ASC`,
+        { replacements: { fermeId }, type: 'SELECT' },
       );
       sections.push(this.buildCsvRow([
         'id', 'cycle_id', 'client_id', 'quantite', 'prix_unitaire',
@@ -267,8 +282,8 @@ export class ExportController {
       sections.push('');
       sections.push('=== DEPENSES ===');
       const depenses: any[] = await this.sequelize.query(
-        `SELECT * FROM depenses ORDER BY date ASC`,
-        { type: 'SELECT' },
+        `SELECT d.* FROM depenses d JOIN cycles cy ON d.cycle_id = cy.id WHERE cy.ferme_id = :fermeId ORDER BY d.date ASC`,
+        { replacements: { fermeId }, type: 'SELECT' },
       );
       sections.push(this.buildCsvRow(['id', 'cycle_id', 'categorie', 'montant', 'date', 'description']));
       for (const d of depenses) {
@@ -278,8 +293,8 @@ export class ExportController {
       sections.push('');
       sections.push('=== CLIENTS ===');
       const clients: any[] = await this.sequelize.query(
-        `SELECT * FROM clients WHERE deleted_at IS NULL ORDER BY nom ASC`,
-        { type: 'SELECT' },
+        `SELECT * FROM clients WHERE deleted_at IS NULL AND ferme_id = :fermeId ORDER BY nom ASC`,
+        { replacements: { fermeId }, type: 'SELECT' },
       );
       sections.push(this.buildCsvRow(['id', 'nom', 'type_client', 'contact', 'email', 'adresse']));
       for (const cl of clients) {

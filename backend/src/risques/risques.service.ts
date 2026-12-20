@@ -4,6 +4,7 @@ import { Risque } from './risque.entity.js';
 import { User } from '../auth/user.entity.js';
 import { CreateRisqueDto } from './dto/create-risque.dto.js';
 import { UpdateRisqueDto } from './dto/update-risque.dto.js';
+import { assertFermeOwned } from '../common/ferme-scope.js';
 
 @Injectable()
 export class RisquesService {
@@ -12,8 +13,9 @@ export class RisquesService {
     private readonly risqueModel: typeof Risque,
   ) {}
 
-  async findAll() {
+  async findAll(fermeId: string) {
     return this.risqueModel.findAll({
+      where: { ferme_id: fermeId },
       include: [
         {
           model: User,
@@ -30,9 +32,9 @@ export class RisquesService {
     });
   }
 
-  async findActifs() {
+  async findActifs(fermeId: string) {
     return this.risqueModel.findAll({
-      where: { actif: true },
+      where: { actif: true, ferme_id: fermeId },
       include: [
         {
           model: User,
@@ -49,7 +51,7 @@ export class RisquesService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, fermeId: string) {
     const risque = await this.risqueModel.findByPk(id, {
       include: [
         {
@@ -65,24 +67,31 @@ export class RisquesService {
       ],
     });
     if (!risque) throw new NotFoundException(`Risque #${id} non trouvé`);
-    return risque;
+    return assertFermeOwned(risque, fermeId, 'Risque', id);
   }
 
-  async create(dto: CreateRisqueDto, userId?: string) {
+  async create(dto: CreateRisqueDto, userId: string, fermeId: string) {
     return this.risqueModel.create({
       ...dto,
+      ferme_id: fermeId,
       created_by: userId || null,
     });
   }
 
-  async update(id: string, dto: UpdateRisqueDto, userId?: string) {
-    const risque = await this.findOne(id);
-    await risque.update({ ...dto, updated_by: userId || null });
+  async update(id: string, dto: UpdateRisqueDto, userId: string, fermeId: string) {
+    const risque = await this.findOne(id, fermeId);
+    // Allowlist explicite : jamais de ferme_id, created_by ou updated_by depuis le DTO.
+    const payload: Record<string, unknown> = { updated_by: userId || null };
+    const champsModifiables = ['categorie', 'description', 'mesure_preventive', 'seuil_alerte', 'actif'] as const;
+    for (const key of champsModifiables) {
+      if (dto[key] !== undefined) payload[key] = dto[key];
+    }
+    await risque.update(payload);
     return risque;
   }
 
-  async remove(id: string) {
-    const risque = await this.findOne(id);
+  async remove(id: string, fermeId: string) {
+    const risque = await this.findOne(id, fermeId);
     await risque.destroy();
     return { message: 'Risque supprimé' };
   }

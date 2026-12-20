@@ -30,7 +30,13 @@ export default function ProfilModal({ isOpen, onClose, user }: ProfilModalProps)
                 {`${user?.nom} ${user?.prenom || ''}`.trim()}
               </Text>
               <Text fontSize="sm" color="text.3">
-                {user?.role === 'admin' ? 'Administrateur' : user?.role === 'employe' ? 'Employé' : 'Comptable'}
+                {user?.role === 'superadmin'
+                  ? 'Superadmin plateforme'
+                  : user?.role === 'admin'
+                    ? 'Administrateur'
+                    : user?.role === 'employe'
+                      ? 'Employé'
+                      : 'Comptable'}
               </Text>
             </Box>
           </HStack>
@@ -40,6 +46,22 @@ export default function ProfilModal({ isOpen, onClose, user }: ProfilModalProps)
               <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.3" fontWeight="medium">Email</Text>
               <Text color="text.1" fontSize={{ base: "sm", md: "ms" }}>{user?.email}</Text>
             </Box>
+
+            {user?.ferme?.nom && (
+              <Box>
+                <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.3" fontWeight="medium">Ferme</Text>
+                <Text color="text.1" fontSize={{ base: "sm", md: "ms" }}>{user.ferme.nom}</Text>
+              </Box>
+            )}
+
+            {user?.ferme_id && (
+              <Box>
+                <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.3" fontWeight="medium">Identifiant de ferme</Text>
+                <Text color="text.2" fontSize={{ base: "sm", md: "ms" }} fontFamily="Geist Mono, monospace">
+                  {user.ferme_id}
+                </Text>
+              </Box>
+            )}
 
             <Box>
               <Text mb={1} fontSize={{ base: "sm", md: "ms" }} color="text.3" fontWeight="medium">Téléphone</Text>

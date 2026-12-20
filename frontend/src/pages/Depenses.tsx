@@ -80,9 +80,15 @@ export default function Depenses() {
   }, [selectedCycle, toast]);
 
   const loadDepenses = useCallback(() => {
-    if (!selectedCycle) return Promise.resolve();
-    return depensesService
-      .getByCycle(selectedCycle)
+    if (!selectedCycle) {
+      // Ferme sans cycle : ne jamais laisser le chargement actif.
+      return Promise.resolve().then(() => setDepensesLoading(false));
+    }
+    return Promise.resolve()
+      .then(() => {
+        setDepensesLoading(true);
+        return depensesService.getByCycle(selectedCycle);
+      })
       .then(setDepenses)
       .catch(() => {
         toast.error('Erreur lors du chargement des dépenses');

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useDownload } from '../contexts/DownloadContext';
 import {
   Box,
@@ -106,6 +106,9 @@ export default function Parametrage() {
   const [exporting, setExporting] = useState(false);
 
   const toast = useAppToast();
+  // StrictMode rejoue les effets en développement : garde idempotente pour
+  // n'afficher qu'une seule fois le message « Aucun paramétrage actif ».
+  const aNotifieParametrageAbsent = useRef(false);
   const { user, refreshProfile } = useAuth();
   const [profilForm, setProfilForm] = useState({ 
     nom: user?.nom || '', 
@@ -122,7 +125,10 @@ export default function Parametrage() {
     parametragesService.getCurrent()
       .then((res) => {
         setData(res);
-        if (!res) toast.info('Aucun paramétrage actif. Définissez les valeurs par défaut ci-dessous.');
+        if (!res && !aNotifieParametrageAbsent.current) {
+          aNotifieParametrageAbsent.current = true;
+          toast.info('Aucun paramétrage actif. Définissez les valeurs par défaut ci-dessous.');
+        }
       })
       .catch(() => toast.error('Erreur lors du chargement du paramétrage'))
       .finally(() => setLoading(false));

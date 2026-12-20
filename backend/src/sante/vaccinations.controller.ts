@@ -16,6 +16,9 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { VaccinationsService } from './vaccinations.service.js';
 import { CreateVaccinationDto } from './dto/create-vaccination.dto.js';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
+import { requireFermeId } from '../common/ferme-scope.js';
+import { ValidBody } from '../common/valid-body.decorator.js';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -27,44 +30,47 @@ export class VaccinationsController {
   ) {}
 
   @Get('vaccinations')
-  findAll() {
-    return this.vaccinationsService.findAll();
+  findAll(@Req() req: { user: AuthenticatedUser }) {
+    return this.vaccinationsService.findAll(requireFermeId(req.user));
   }
 
   @ApiParam({ name: 'cycleId', description: 'ID du cycle' })
   @Get('cycles/:cycleId/vaccinations')
-  findByCycle(@Param('cycleId') cycleId: string) {
-    return this.vaccinationsService.findByCycle(cycleId);
+  findByCycle(
+    @Param('cycleId') cycleId: string,
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.vaccinationsService.findByCycle(cycleId, requireFermeId(req.user));
   }
 
   @ApiParam({ name: 'id', description: 'ID de la vaccination' })
   @Get('vaccinations/:id')
-  findOne(@Param('id') id: string) {
-    return this.vaccinationsService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.vaccinationsService.findOne(id, requireFermeId(req.user));
   }
 
   @Post('vaccinations')
   create(
-    @Body() dto: CreateVaccinationDto,
-    @Req() req: { user: { id: string } },
+    @ValidBody(CreateVaccinationDto) dto: CreateVaccinationDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
-    return this.vaccinationsService.create(dto, req.user.id);
+    return this.vaccinationsService.create(dto, req.user.id, requireFermeId(req.user));
   }
 
   @ApiParam({ name: 'id', description: 'ID de la vaccination' })
   @Put('vaccinations/:id')
   update(
     @Param('id') id: string,
-    @Body() dto: Partial<CreateVaccinationDto>,
-    @Req() req: { user: { id: string } },
+    @ValidBody(CreateVaccinationDto, { partial: true }) dto: Partial<CreateVaccinationDto>,
+    @Req() req: { user: AuthenticatedUser },
   ) {
-    return this.vaccinationsService.update(id, dto, req.user.id);
+    return this.vaccinationsService.update(id, dto, req.user.id, requireFermeId(req.user));
   }
 
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID de la vaccination' })
   @Delete('vaccinations/:id')
-  remove(@Param('id') id: string) {
-    return this.vaccinationsService.remove(id);
+  remove(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.vaccinationsService.remove(id, requireFermeId(req.user));
   }
 }

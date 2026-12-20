@@ -33,7 +33,7 @@ export class RechercheService {
     return Sequelize.cast(Sequelize.col(col), 'TEXT');
   }
 
-  async rechercher(q: string, role: string) {
+  async rechercher(q: string, role: string, fermeId: string) {
     const terme = q.trim();
     if (!terme) {
       return { clients: [], cycles: [], produits: [], utilisateurs: [], ventes: [], depenses: [] };
@@ -46,6 +46,7 @@ export class RechercheService {
       ['admin', 'comptable'].includes(role)
         ? this.clientModel.findAll({
             where: {
+              ferme_id: fermeId,
               [Op.or]: [
                 Sequelize.where(this.accent('nom'), { [Op.iLike]: termeInsensible }),
                 Sequelize.where(this.accent('contact'), { [Op.iLike]: termeInsensible }),
@@ -58,17 +59,27 @@ export class RechercheService {
           })
         : Promise.resolve([]),
       this.cycleModel.findAll({
-        where: Sequelize.where(
-          this.castText('numero_cycle'),
-          { [Op.iLike]: termeInsensible }
-        ),
+        where: {
+          [Op.and]: [
+            Sequelize.where(
+              this.castText('numero_cycle'),
+              { [Op.iLike]: termeInsensible }
+            ),
+            { ferme_id: fermeId },
+          ],
+        },
         attributes: ['id', 'numero_cycle', 'statut', 'date_reception'],
         order: [['numero_cycle', 'DESC']],
         limit: 5,
       }),
       ['admin', 'employe'].includes(role)
         ? this.produitModel.findAll({
-            where: Sequelize.where(this.accent('nom'), { [Op.iLike]: termeInsensible }),
+            where: {
+              ferme_id: fermeId,
+              [Op.and]: [
+                Sequelize.where(this.accent('nom'), { [Op.iLike]: termeInsensible }),
+              ],
+            },
             attributes: ['id', 'nom', 'type_produit', 'quantite_stock', 'unite'],
             order: [['nom', 'ASC']],
             limit: 5,
@@ -77,6 +88,7 @@ export class RechercheService {
       role === 'admin'
         ? this.userModel.findAll({
             where: {
+              ferme_id: fermeId,
               [Op.or]: [
                 Sequelize.where(this.accent('nom'), { [Op.iLike]: termeInsensible }),
                 Sequelize.where(this.accent('prenom'), { [Op.iLike]: termeInsensible }),
@@ -97,7 +109,8 @@ export class RechercheService {
           {
             model: Cycle,
             attributes: ['id', 'numero_cycle'],
-            required: false,
+            required: true,
+            where: { ferme_id: fermeId },
           },
         ],
         where: {
@@ -129,7 +142,8 @@ export class RechercheService {
           {
             model: Cycle,
             attributes: ['id', 'numero_cycle'],
-            required: false,
+            required: true,
+            where: { ferme_id: fermeId },
           },
         ],
         where: {

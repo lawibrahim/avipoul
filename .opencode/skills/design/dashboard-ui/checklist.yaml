@@ -15,3 +15,7 @@ items:
     label: Focus visible, clavier, contrastes et pas d'information par la seule couleur.
     verifier: [build-front, qa]
     required: false
+  - id: dates-format
+    label: Dates AAAA-MM-JJ echangees, JJ-MM-AAAA affichees, comparees en composantes calendaires.
+    verifier: [build-front, qa]
+    required: true

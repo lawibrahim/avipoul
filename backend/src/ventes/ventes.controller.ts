@@ -17,6 +17,9 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { VentesService } from './ventes.service.js';
 import { CreateVenteDto } from './dto/create-vente.dto.js';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
+import { requireFermeId } from '../common/ferme-scope.js';
+import { ValidBody } from '../common/valid-body.decorator.js';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -25,26 +28,29 @@ export class VentesController {
 
   @ApiParam({ name: 'cycleId', description: 'ID du cycle' })
   @Get('cycles/:cycleId/ventes')
-  findByCycle(@Param('cycleId') cycleId: string) {
-    return this.ventesService.findByCycle(cycleId);
+  findByCycle(
+    @Param('cycleId') cycleId: string,
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.ventesService.findByCycle(cycleId, requireFermeId(req.user));
   }
 
   @Get('ventes')
-  findAll() {
-    return this.ventesService.findAll();
+  findAll(@Req() req: { user: AuthenticatedUser }) {
+    return this.ventesService.findAll(requireFermeId(req.user));
   }
 
   @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Get('ventes/:id')
-  findById(@Param('id') id: string) {
-    return this.ventesService.findById(id);
+  findById(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.ventesService.findById(id, requireFermeId(req.user));
   }
 
   @Roles('admin', 'employe', 'comptable')
   @Post('ventes')
   create(
-    @Body() dto: CreateVenteDto,
-    @Req() req: { user: { id: string; role: string } },
+    @ValidBody(CreateVenteDto) dto: CreateVenteDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
     if (
       req.user.role === 'employe' &&
@@ -54,7 +60,7 @@ export class VentesController {
         "L'employé ne peut enregistrer que des ventes payées comptant",
       );
     }
-    return this.ventesService.create(dto, req.user.id);
+    return this.ventesService.create(dto, req.user.id, requireFermeId(req.user));
   }
 
   @Roles('admin', 'comptable')
@@ -62,16 +68,16 @@ export class VentesController {
   @Put('ventes/:id')
   update(
     @Param('id') id: string,
-    @Body() dto: Partial<CreateVenteDto>,
-    @Req() req: { user: { id: string } },
+    @ValidBody(CreateVenteDto, { partial: true }) dto: Partial<CreateVenteDto>,
+    @Req() req: { user: AuthenticatedUser },
   ) {
-    return this.ventesService.update(id, dto, req.user.id);
+    return this.ventesService.update(id, dto, req.user.id, requireFermeId(req.user));
   }
 
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Delete('ventes/:id')
-  remove(@Param('id') id: string) {
-    return this.ventesService.remove(id);
+  remove(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.ventesService.remove(id, requireFermeId(req.user));
   }
 }

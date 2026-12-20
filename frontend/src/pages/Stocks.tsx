@@ -98,11 +98,18 @@ export default function Stocks() {
   }, [selectedCycle, toast]);
 
   const loadStocks = useCallback(() => {
-    if (!selectedCycle) return Promise.resolve();
-    return Promise.all([
-      stocksService.getByCycle(selectedCycle),
-      produitsService.getAll(),
-    ])
+    if (!selectedCycle) {
+      // Ferme sans cycle : ne jamais laisser le chargement actif.
+      return Promise.resolve().then(() => setStocksLoading(false));
+    }
+    return Promise.resolve()
+      .then(() => {
+        setStocksLoading(true);
+        return Promise.all([
+          stocksService.getByCycle(selectedCycle),
+          produitsService.getAll(),
+        ]);
+      })
       .then(([data, prods]) => {
         setStocks(data);
         setProduits(prods);

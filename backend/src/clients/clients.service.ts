@@ -5,6 +5,7 @@ import { Vente } from '../ventes/vente.entity.js';
 import { Cycle } from '../cycles/cycle.entity.js';
 import { User } from '../auth/user.entity.js';
 import { CreateClientDto } from './dto/create-client.dto.js';
+import { assertFermeOwned } from '../common/ferme-scope.js';
 
 @Injectable()
 export class ClientsService {
@@ -17,13 +18,14 @@ export class ClientsService {
     private readonly cycleModel: typeof Cycle,
   ) {}
 
-  async findAll() {
+  async findAll(fermeId: string) {
     return this.clientModel.findAll({
+      where: { ferme_id: fermeId },
       order: [['nom', 'ASC']],
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, fermeId: string) {
     const client = await this.clientModel.findByPk(id, {
       include: [
         {
@@ -33,15 +35,13 @@ export class ClientsService {
         },
       ],
     });
-    if (!client) {
-      throw new NotFoundException(`Client #${id} non trouvé`);
-    }
-    return client;
+    return assertFermeOwned(client, fermeId, 'Client', id);
   }
 
-  async create(dto: CreateClientDto) {
+  async create(dto: CreateClientDto, fermeId: string) {
     return this.clientModel.create({
       id: dto.id,
+      ferme_id: fermeId,
       nom: dto.nom,
       type_client: dto.type_client,
       contact: dto.contact || null,
@@ -50,14 +50,20 @@ export class ClientsService {
     });
   }
 
-  async update(id: string, dto: Partial<CreateClientDto>, userId?: string) {
-    const client = await this.findOne(id);
-    await client.update({ ...dto, updated_by: userId || null });
+  async update(id: string, dto: Partial<CreateClientDto>, userId: string, fermeId: string) {
+    const client = await this.findOne(id, fermeId);
+    // Allowlist explicite : jamais de ferme_id, id ou updated_by depuis le DTO.
+    const payload: Record<string, unknown> = { updated_by: userId || null };
+    const champsModifiables = ['nom', 'type_client', 'contact', 'email', 'adresse', 'notes'] as const;
+    for (const key of champsModifiables) {
+      if (dto[key] !== undefined) payload[key] = dto[key];
+    }
+    await client.update(payload);
     return client;
   }
 
-  async remove(id: string) {
-    const client = await this.findOne(id);
+  async remove(id: string, fermeId: string) {
+    const client = await this.findOne(id, fermeId);
 
     const nbVentes = await this.venteModel.count({
       where: { client_id: id },
@@ -74,8 +80,8 @@ export class ClientsService {
     return { message: 'Client supprimé' };
   }
 
-  async getVentesByClient(id: string) {
-    await this.findOne(id);
+  async getVentesByClient(id: string, fermeId: string) {
+    await this.findOne(id, fermeId);
     return this.venteModel.findAll({
       where: { client_id: id },
       include: [

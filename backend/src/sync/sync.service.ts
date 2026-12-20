@@ -1,4 +1,4 @@
-import { Injectable, OnModuleInit } from '@nestjs/common';
+import { Injectable, OnModuleInit, ForbiddenException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/sequelize';
 import { Op } from 'sequelize';
 import { Device } from './device.entity.js';
@@ -64,15 +64,19 @@ export class SyncService implements OnModuleInit {
     }
   }
 
-  async heartbeat(deviceId: string, userId: string, pending: number) {
+  async heartbeat(deviceId: string, userId: string, pending: number, fermeId: string) {
     const now = new Date();
     const count = Math.max(0, Math.floor(Number(pending) || 0));
     const existing = await this.deviceModel.findOne({
       where: { device_id: deviceId },
     });
     if (existing) {
+      if (existing.user_id !== userId) {
+        // Un appareil ne change jamais de proprietaire via un simple heartbeat.
+        throw new ForbiddenException('Appareil déjà associé à un autre compte');
+      }
       await existing.update({
-        user_id: userId,
+        ferme_id: fermeId,
         last_seen_at: now,
         last_sync_at: count <= 0 ? now : existing.last_sync_at,
         pending_count: count,
@@ -82,6 +86,7 @@ export class SyncService implements OnModuleInit {
     return this.deviceModel.create({
       device_id: deviceId,
       user_id: userId,
+      ferme_id: fermeId,
       last_seen_at: now,
       last_sync_at: count <= 0 ? now : null,
       pending_count: count,

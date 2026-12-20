@@ -36,6 +36,9 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
 
   const hydrate = useCallback(async () => {
     if (!token || hydratingRef.current) return;
+    // Un superadmin n'a pas de ferme : aucune donnée métier de ferme à mettre
+    // en cache, et ses appels seraient refusés côté serveur (bruit console).
+    if (role === 'superadmin') return;
     hydratingRef.current = true;
     setHydrating(true);
     try {
@@ -63,7 +66,9 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
           setIsOnline(true);
           return replayQueue().then(async (result) => {
             const pending = await getPendingCount().catch(() => 0);
-            await sendHeartbeat(pending);
+            if (role !== 'superadmin') {
+              await sendHeartbeat(pending);
+            }
             if (result.ok && (result.replayed > 0 || result.skipped > 0 || result.conflicts > 0)) {
               window.location.reload();
               return;
@@ -82,7 +87,7 @@ export function ConnectivityProvider({ children }: { children: ReactNode }) {
       .finally(() => {
         syncingRef.current = false;
       });
-  }, [hydrate]);
+  }, [hydrate, role]);
 
   useEffect(() => {
     getLastSyncAt().then(setLastSyncAt).catch(() => undefined);

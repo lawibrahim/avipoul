@@ -18,6 +18,7 @@ const CREATE_TABLE_SQL = `
     server_updated_at timestamptz,
     local_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
     server_user_id uuid REFERENCES users(id) ON DELETE SET NULL,
+    ferme_id uuid REFERENCES fermes(id),
     created_at timestamptz NOT NULL DEFAULT now(),
     updated_at timestamptz NOT NULL DEFAULT now()
   )
@@ -40,6 +41,10 @@ export class ConflitsService implements OnModuleInit {
           ADD COLUMN IF NOT EXISTS local_user_id uuid REFERENCES users(id) ON DELETE SET NULL
       `);
       await sequelize.query(`
+        ALTER TABLE conflits
+          ADD COLUMN IF NOT EXISTS ferme_id uuid REFERENCES fermes(id)
+      `);
+      await sequelize.query(`
         DROP INDEX IF EXISTS conflits_dedup_key
       `);
       await sequelize.query(`
@@ -55,8 +60,9 @@ export class ConflitsService implements OnModuleInit {
     }
   }
 
-  async findAll() {
+  async findAll(fermeId: string) {
     return this.conflitModel.findAll({
+      where: { ferme_id: fermeId },
       include: [
         {
           model: User,
@@ -73,7 +79,7 @@ export class ConflitsService implements OnModuleInit {
     });
   }
 
-  async createMany(items: CreateConflitDto[]) {
+  async createMany(items: CreateConflitDto[], fermeId: string) {
     const sequelize = this.conflitModel.sequelize;
     if (!sequelize || items.length === 0) return { inserted: 0 };
 
@@ -84,10 +90,10 @@ export class ConflitsService implements OnModuleInit {
           `
           INSERT INTO conflits
             (entity, record_id, field, local_value, server_value,
-             local_updated_at, server_updated_at, local_user_id, server_user_id, created_at, updated_at)
+             local_updated_at, server_updated_at, local_user_id, server_user_id, ferme_id, created_at, updated_at)
           VALUES
             (:entity, :recordId, :field, :localValue::jsonb, :serverValue::jsonb,
-             :localUpdatedAt, :serverUpdatedAt, :localUserId, :serverUserId, now(), now())
+             :localUpdatedAt, :serverUpdatedAt, :localUserId, :serverUserId, :fermeId, now(), now())
           ON CONFLICT DO NOTHING
           `,
           {
@@ -102,6 +108,7 @@ export class ConflitsService implements OnModuleInit {
               serverUpdatedAt: item.serverUpdatedAt ?? null,
               localUserId: item.localUserId ?? null,
               serverUserId: item.serverUserId ?? null,
+              fermeId,
             },
           },
         );

@@ -34,25 +34,33 @@ Un dashboard sert à décider vite dans un espace dense. La densité est maîtri
 - Jamais de chiffre inventé : source réelle ou placeholder marqué (`{{...}}`).
 - La couleur sémantique dit le sens (succès, alerte, erreur), pas la décoration.
 
-## 5. Filtres et recherche
+## 5. Dates
+
+- Stockage et échange : `AAAA-MM-JJ` uniquement.
+- Affichage par défaut : `JJ-MM-AAAA` (forme longue ou courte selon l'espace) ; `MM-JJ-AAAA` seulement si un contexte américain explicite est déclaré dans le plan. Ne jamais mélanger les deux ordres dans une même interface.
+- Année < 1000 à l'affichage : rembourrer sur 4 chiffres (`0039`, `0099`) pour éviter l'ambiguïté avec une année tronquée ; au-delà, 4 chiffres naturels.
+- Une échéance se compare en composantes calendaires (jour, mois, année), jamais via `new Date(AAAA-MM-JJ)` relu en heure locale : minuit UTC décale le jour dans les fuseaux négatifs. Teste hier / aujourd'hui / demain, le 29 février bissextile et le 30 février invalide.
+- Par défaut, une échéance passée est refusée ou signalée selon la règle du projet ; aujourd'hui et le futur sont acceptés.
+
+## 6. Filtres et recherche
 
 - Visibles quand ils changent la lecture, repliés au-delà de trois.
 - Les filtres appliqués sont lisibles et réinitialisables en une action.
 - La recherche se distingue du filtre ; son résultat vide explique pourquoi.
 
-## 6. Formulaires
+## 7. Formulaires
 
 - Labels persistants, champs groupés par intention, validation au bon moment (à la sortie ou à la soumission, pas à chaque frappe).
 - Erreurs en clair, près du champ, avec quoi faire.
 - Annulation claire ; brouillon préservé si perte risquée.
 
-## 7. Responsive
+## 8. Responsive
 
 - Contenu prioritaire sur la décoration ; navigation repliée en menu accessible.
 - Tableaux : scroll horizontal délimité, colonnes masquées explicitement, ou vue carte en dessous d'un seuil.
 - Actions principales atteignables au pouce ; aucune cible < 44 px.
 
-## 8. Accessibilité
+## 9. Accessibilité
 
 - Focus visible, ordre logique, libellés explicites, contrastes vérifiés.
 - Pas d'information portée par la seule couleur.
@@ -63,4 +71,5 @@ Un dashboard sert à décider vite dans un espace dense. La densité est maîtri
 - Chaque zone a une hiérarchie claire et une action principale.
 - Tous les états de données sont couverts.
 - Tableaux utilisables au clavier, responsive sans débordement.
+- Dates en `AAAA-MM-JJ` échangées, `JJ-MM-AAAA` affichées, comparées en composantes calendaires.
 - Aucun chiffre ou contenu inventé présenté comme vrai.

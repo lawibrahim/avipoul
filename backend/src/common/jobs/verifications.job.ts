@@ -4,6 +4,7 @@ import { Op } from 'sequelize';
 import * as cron from 'node-cron';
 import { ProduitVeterinaire } from '../../stocks/produit-veterinaire.entity.js';
 import { Cycle } from '../../cycles/cycle.entity.js';
+import { Ferme } from '../../fermes/ferme.entity.js';
 import { Mortalite } from '../../sante/mortalite.entity.js';
 import { Parametrage } from '../../parametrages/parametrage.entity.js';
 import { AlertesService } from '../../alertes/alertes.service.js';
@@ -24,6 +25,8 @@ export class VerificationsJob {
     private readonly produitModel: typeof ProduitVeterinaire,
     @InjectModel(Cycle)
     private readonly cycleModel: typeof Cycle,
+    @InjectModel(Ferme)
+    private readonly fermeModel: typeof Ferme,
     @InjectModel(Mortalite)
     private readonly mortaliteModel: typeof Mortalite,
     @InjectModel(Parametrage)
@@ -35,7 +38,7 @@ export class VerificationsJob {
   onModuleInit() {
     this.task = cron.schedule('0 6 * * *', () => {
       this.logger.log('Exécution automatique des vérifications (cron 06:00)...');
-      this.runAllChecks();
+      void this.runAllFermes();
     });
     this.logger.log('Job cron de vérifications planifié à 06:00 chaque jour');
   }
@@ -44,12 +47,24 @@ export class VerificationsJob {
     if (this.task) this.task.stop();
   }
 
-  async runAllChecks(): Promise<VerificationResult> {
+  /** Execution planifiee : chaque ferme est verifiee separement. */
+  async runAllFermes(): Promise<void> {
+    const fermes = await this.fermeModel.findAll({ attributes: ['id'] });
+    for (const ferme of fermes) {
+      try {
+        await this.runAllChecks(ferme.id);
+      } catch {
+        this.logger.error(`Vérifications échouées pour la ferme ${ferme.id}`);
+      }
+    }
+  }
+
+  async runAllChecks(fermeId: string): Promise<VerificationResult> {
     this.logger.log('=== Début des vérifications ===');
 
-    const stockResult = await this.verifierStockBas();
-    const mortaliteResult = await this.verifierMortaliteAnormale();
-    const peremptionResult = await this.verifierPeremptionProduits();
+    const stockResult = await this.verifierStockBas(fermeId);
+    const mortaliteResult = await this.verifierMortaliteAnormale(fermeId);
+    const peremptionResult = await this.verifierPeremptionProduits(fermeId);
 
     const totalAlertes =
       stockResult.alertes_creees +
@@ -68,9 +83,11 @@ export class VerificationsJob {
     };
   }
 
-  private async verifierStockBas(): Promise<VerificationResult['stock_bas']> {
+  private async verifierStockBas(fermeId: string): Promise<VerificationResult['stock_bas']> {
     this.logger.log('[Stock] Vérification du stock bas...');
-    const produits = await this.produitModel.findAll();
+    const produits = await this.produitModel.findAll({
+      where: { ferme_id: fermeId },
+    });
     this.logger.log(`[Stock] ${produits.length} produit(s) vérifié(s)`);
 
     let alertesCreees = 0;
@@ -87,6 +104,8 @@ export class VerificationsJob {
         const existe = await this.alertesService.findExistingAlert(
           'stock_bas',
           produit.id,
+          undefined,
+          fermeId,
         );
         if (!existe) {
           await this.alertesService.createAlerte(
@@ -96,6 +115,7 @@ export class VerificationsJob {
             null,
             null,
             produit.id,
+            fermeId,
           );
           alertesCreees++;
           this.logger.warn(`[Stock] Alerte créée pour ${produit.nom}`);
@@ -109,11 +129,11 @@ export class VerificationsJob {
     return { verifies: produits.length, alertes_creees: alertesCreees };
   }
 
-  private async verifierMortaliteAnormale(): Promise<VerificationResult['mortalite_anormale']> {
+  private async verifierMortaliteAnormale(fermeId: string): Promise<VerificationResult['mortalite_anormale']> {
     this.logger.log('[Mortalité] Vérification de la mortalité anormale...');
 
     const param = await this.parametrageModel.findOne({
-      where: { actif: true },
+      where: { actif: true, ferme_id: fermeId },
     });
     if (!param) {
       this.logger.log('[Mortalité] Aucun paramétrage actif trouvé, ignoré');
@@ -124,7 +144,7 @@ export class VerificationsJob {
     this.logger.log(`[Mortalité] Seuil critique : ${seuil}%`);
 
     const cycleEnCours = await this.cycleModel.findOne({
-      where: { statut: 'en_cours' },
+      where: { statut: 'en_cours', ferme_id: fermeId },
     });
     if (!cycleEnCours) {
       this.logger.log('[Mortalité] Aucun cycle en cours, ignoré');
@@ -165,6 +185,7 @@ export class VerificationsJob {
         'mortalite_anormale',
         undefined,
         cycleEnCours.id,
+        fermeId,
       );
       if (!existe) {
         await this.alertesService.createAlerte(
@@ -172,6 +193,9 @@ export class VerificationsJob {
           'critical',
           `Mortalité anormale sur 7 jours : ${tauxMortalite7j.toFixed(1)}% (seuil : ${seuil}%) - Cycle #${cycleEnCours.numero_cycle}`,
           cycleEnCours.id,
+          null,
+          null,
+          fermeId,
         );
         alerteCreee = true;
         this.logger.warn(
@@ -193,7 +217,7 @@ export class VerificationsJob {
     };
   }
 
-  private async verifierPeremptionProduits(): Promise<VerificationResult['peremption']> {
+  private async verifierPeremptionProduits(fermeId: string): Promise<VerificationResult['peremption']> {
     this.logger.log('[Péremption] Vérification des produits proches de la péremption...');
 
     const dans30Jours = new Date();
@@ -201,6 +225,7 @@ export class VerificationsJob {
 
     const produits = await this.produitModel.findAll({
       where: {
+        ferme_id: fermeId,
         date_peremption: {
           [Op.and]: [
             { [Op.not]: null },
@@ -218,6 +243,8 @@ export class VerificationsJob {
       const existe = await this.alertesService.findExistingAlert(
         'peremption_produit',
         produit.id,
+        undefined,
+        fermeId,
       );
       if (!existe) {
         await this.alertesService.createAlerte(
@@ -227,6 +254,7 @@ export class VerificationsJob {
           null,
           null,
           produit.id,
+          fermeId,
         );
         alertesCreees++;
         this.logger.warn(

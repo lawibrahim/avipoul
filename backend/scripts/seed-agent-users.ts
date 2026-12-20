@@ -13,6 +13,7 @@ import { existsSync } from 'node:fs';
 import { config } from 'dotenv';
 import { Sequelize } from 'sequelize-typescript';
 import { User } from '../src/auth/user.entity.js';
+import { Ferme } from '../src/fermes/ferme.entity.js';
 import { assertTestSeedAllowed, seedAgentUsers } from '../src/seed/agent_user.seed.js';
 
 /** Retire toute valeur sensible d'un message avant affichage. */
@@ -45,13 +46,15 @@ async function main(): Promise<void> {
 
   const sequelize = new Sequelize(databaseUrl, {
     dialect: 'postgres',
-    models: [User],
+    models: [User, Ferme],
     logging: false,
   });
 
   try {
     await sequelize.authenticate();
-    await seedAgentUsers();
+    // Les comptes de ferme doivent etre rattaches a une ferme (invariant base).
+    const ferme = (await Ferme.findOne()) ?? (await Ferme.create({ nom: 'AVIPOUL', actif: true }));
+    await seedAgentUsers({ fermeId: ferme.id });
   } finally {
     await sequelize.close();
   }

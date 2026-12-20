@@ -1,10 +1,11 @@
 import { IsEmail, IsNotEmpty, IsOptional, IsString, MinLength } from 'class-validator';
 
 /**
- * Inscription publique : aucun champ `role` n'est accepté.
- * Le role est force a `employe` cote serveur ; la creation d'un compte
- * avec un role choisi passe par l'endpoint admin `/utilisateurs`
- * (CreateUtilisateurDto).
+ * Champs communs de creation d'un compte. Aucun champ `role` ni `ferme_id`
+ * n'est accepte ici : l'inscription publique passe par
+ * RegisterFermeAdminDto (ferme + premier admin), et la creation d'un compte
+ * de ferme par un admin passe par l'endpoint `/utilisateurs`
+ * (CreateUtilisateurDto, roles employe/comptable uniquement).
  */
 export class RegisterDto {
   @IsNotEmpty()

@@ -20,6 +20,7 @@ import { UpdateCycleDto } from './dto/update-cycle.dto.js';
 import { SyncService } from '../sync/sync.service.js';
 import { Inject } from '@nestjs/common';
 import { WeighingsService } from '../weighings/weighings.service.js';
+import { assertFermeOwned } from '../common/ferme-scope.js';
 
 const VALID_PHASES = [
   'preparation',
@@ -89,8 +90,8 @@ export class CyclesService {
     private readonly weighingsService: WeighingsService,
   ) {}
 
-  async findAll(statut?: string) {
-    const where: Record<string, unknown> = {};
+  async findAll(statut: string | undefined, fermeId: string) {
+    const where: Record<string, unknown> = { ferme_id: fermeId };
     if (statut) {
       where.statut = statut;
     }
@@ -98,6 +99,14 @@ export class CyclesService {
       where,
       order: [['date_reception', 'DESC']],
     });
+  }
+
+  /** Verifie qu'un cycle appartient a la ferme ; 404 sinon (aucune fuite). */
+  async assertAccess(id: string, fermeId: string): Promise<void> {
+    const cycle = await this.cycleModel.findByPk(id, {
+      attributes: ['id', 'ferme_id'],
+    });
+    assertFermeOwned(cycle, fermeId, 'Cycle', id);
   }
 
   async findOne(id: string) {
@@ -118,9 +127,9 @@ export class CyclesService {
     return cycle;
   }
 
-  async create(dto: CreateCycleDto) {
+  async create(dto: CreateCycleDto, userId: string, fermeId: string) {
     const enCours = await this.cycleModel.findOne({
-      where: { statut: 'en_cours' },
+      where: { statut: 'en_cours', ferme_id: fermeId },
       order: [['numero_cycle', 'DESC']],
     });
     if (enCours) {
@@ -130,12 +139,14 @@ export class CyclesService {
     }
 
     const lastCycle = await this.cycleModel.findOne({
+      where: { ferme_id: fermeId },
       order: [['numero_cycle', 'DESC']],
     });
     const nextNumero = lastCycle ? lastCycle.numero_cycle + 1 : 1;
 
     const nouveauCycle = await this.cycleModel.create({
       id: dto.id,
+      ferme_id: fermeId,
       numero_cycle: nextNumero,
       date_reception: dto.date_reception,
       effectif_initial: dto.effectif_initial,
@@ -173,7 +184,7 @@ export class CyclesService {
     nouveauCycle: Cycle,
   ): Promise<TransfertAutoResidu[]> {
     const dernierCloture = await this.cycleModel.findOne({
-      where: { statut: 'cloture' },
+      where: { statut: 'cloture', ferme_id: nouveauCycle.ferme_id ?? undefined },
       order: [['date_cloture', 'DESC']],
     });
     if (!dernierCloture) return [];
@@ -302,7 +313,20 @@ export class CyclesService {
       }
     }
 
-    const payload: Record<string, unknown> = { ...dto, updated_by: userId || null };
+    // Allowlist explicite : jamais de ferme_id, created_by ou updated_by depuis le DTO.
+    const payload: Record<string, unknown> = { updated_by: userId || null };
+    const champsModifiables = [
+      'date_reception',
+      'effectif_initial',
+      'cout_achat_poussins',
+      'poids_initial_g',
+      'poids_initial_source',
+      'poids_moyen_final_kg',
+      'poids_final_source',
+    ] as const;
+    for (const key of champsModifiables) {
+      if (dto[key] !== undefined) payload[key] = dto[key];
+    }
     if ('poids_moyen_final_kg' in payload) {
       const poidsFinal = Number(payload.poids_moyen_final_kg);
       if (!poidsFinal || poidsFinal <= 0) {
@@ -522,7 +546,9 @@ export class CyclesService {
       });
     }
 
-    const risquesActifs = await this.risqueModel.count({ where: { actif: true } });
+    const risquesActifs = await this.risqueModel.count({
+      where: { actif: true, ferme_id: cycle.ferme_id ?? undefined },
+    });
     if (risquesActifs > 0) {
       recommandations.push({
         code: 'risques_actifs',
@@ -749,7 +775,12 @@ export class CyclesService {
       if (nbPouletsVendus > 0 && totalVentes > 0) {
         prixMoyen = totalVentes / nbPouletsVendus;
       } else {
-        const parametrage = await this.parametrageModel.findOne({ where: { actif: true } });
+        const cycleFerme = await this.cycleModel.findByPk(cycleId, {
+          attributes: ['ferme_id'],
+        });
+        const parametrage = await this.parametrageModel.findOne({
+          where: { actif: true, ferme_id: cycleFerme?.ferme_id ?? undefined },
+        });
         prixMoyen = parametrage?.prix_vente_standard ?? 0;
       }
 

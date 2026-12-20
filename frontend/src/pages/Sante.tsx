@@ -84,9 +84,15 @@ export default function Sante() {
   }, [selectedCycle, toast]);
 
   const loadMortalites = useCallback(() => {
-    if (!selectedCycle) return Promise.resolve();
-    return santeService
-      .getByCycle(selectedCycle)
+    if (!selectedCycle) {
+      // Ferme sans cycle : ne jamais laisser le chargement actif.
+      return Promise.resolve().then(() => setMortalitesLoading(false));
+    }
+    return Promise.resolve()
+      .then(() => {
+        setMortalitesLoading(true);
+        return santeService.getByCycle(selectedCycle);
+      })
       .then(setMortalites)
       .catch(() => {
         toast.error('Erreur lors du chargement des mortalités');
@@ -97,9 +103,15 @@ export default function Sante() {
   }, [selectedCycle, toast]);
 
   const loadVaccinations = useCallback(() => {
-    if (!selectedCycle) return Promise.resolve();
-    return vaccinationsService
-      .getByCycle(selectedCycle)
+    if (!selectedCycle) {
+      // Ferme sans cycle : ne jamais laisser le chargement actif.
+      return Promise.resolve().then(() => setVaccinationsLoading(false));
+    }
+    return Promise.resolve()
+      .then(() => {
+        setVaccinationsLoading(true);
+        return vaccinationsService.getByCycle(selectedCycle);
+      })
       .then(setVaccinations)
       .catch(() => {
         toast.error('Erreur lors du chargement des vaccinations');

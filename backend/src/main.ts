@@ -5,7 +5,7 @@ import { NestFactory } from '@nestjs/core';
 import { ValidationPipe } from '@nestjs/common';
 import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
 import { AppModule } from './app.module.js';
-import { seedAdmin } from './seed/admin.seed.js';
+import { seedSuperAdmin } from './seed/superadmin.seed.js';
 import { AppLogger } from './logger/logger.service.js';
 import { HttpLoggingInterceptor } from './logger/http.interceptor.js';
 import { AllExceptionsFilter } from './common/all-exceptions.filter.js';
@@ -45,9 +45,9 @@ async function bootstrap() {
   app.useGlobalFilters(new AllExceptionsFilter());
 
   try {
-    await seedAdmin();
+    await seedSuperAdmin();
   } catch {
-    AppLogger.error('Admin seed failed', undefined, 'Bootstrap');
+    AppLogger.error('Superadmin seed failed', undefined, 'Bootstrap');
   }
 
   const corsOrigins = parseCorsOrigins(process.env.CORS_ORIGINS);
