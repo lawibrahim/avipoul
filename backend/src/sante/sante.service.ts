@@ -4,6 +4,7 @@ import { Mortalite } from './mortalite.entity.js';
 import { Cycle } from '../cycles/cycle.entity.js';
 import { User } from '../auth/user.entity.js';
 import { CreateMortaliteDto } from './dto/create-mortalite.dto.js';
+import { assertFermeOwned } from '../common/ferme-scope.js';
 
 @Injectable()
 export class SanteService {
@@ -14,7 +15,16 @@ export class SanteService {
     private readonly cycleModel: typeof Cycle,
   ) {}
 
-  async findByCycle(cycleId: string) {
+  private async assertCycleInFerme(cycleId: string, fermeId: string): Promise<Cycle> {
+    const cycle = await this.cycleModel.findByPk(cycleId, {
+      attributes: ['id', 'ferme_id', 'effectif_initial'],
+    });
+    return assertFermeOwned(cycle, fermeId, 'Cycle', cycleId);
+  }
+
+  async findByCycle(cycleId: string, fermeId: string) {
+    const cycle = await this.assertCycleInFerme(cycleId, fermeId);
+
     const mortalites = await this.mortaliteModel.findAll({
       where: { cycle_id: cycleId },
       include: [
@@ -26,11 +36,6 @@ export class SanteService {
       ],
       order: [['date', 'DESC']],
     });
-
-    const cycle = await this.cycleModel.findByPk(cycleId);
-    if (!cycle) {
-      throw new NotFoundException(`Cycle #${cycleId} non trouvé`);
-    }
 
     const mortaliteCumulee = mortalites.reduce(
       (sum, m) => sum + m.nombre,
@@ -55,7 +60,7 @@ export class SanteService {
     };
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, fermeId: string) {
     const mortalite = await this.mortaliteModel.findByPk(id, {
       include: [
         {
@@ -68,10 +73,12 @@ export class SanteService {
     if (!mortalite) {
       throw new NotFoundException(`Mortalité #${id} non trouvée`);
     }
+    await this.assertCycleInFerme(mortalite.cycle_id, fermeId);
     return mortalite;
   }
 
-  async create(dto: CreateMortaliteDto, userId?: string) {
+  async create(dto: CreateMortaliteDto, userId: string, fermeId: string) {
+    await this.assertCycleInFerme(dto.cycle_id, fermeId);
     return this.mortaliteModel.create({
       id: dto.id,
       cycle_id: dto.cycle_id,
@@ -83,11 +90,12 @@ export class SanteService {
     });
   }
 
-  async remove(id: string) {
+  async remove(id: string, fermeId: string) {
     const mortalite = await this.mortaliteModel.findByPk(id);
     if (!mortalite) {
       throw new NotFoundException(`Mortalité #${id} non trouvée`);
     }
+    await this.assertCycleInFerme(mortalite.cycle_id, fermeId);
     await mortalite.destroy();
     return { message: 'Entrée de mortalité supprimée' };
   }

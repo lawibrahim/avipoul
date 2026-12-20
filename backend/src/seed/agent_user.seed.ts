@@ -8,7 +8,7 @@
  *   - DATABASE_URL definie, NODE_ENV=test ou development, nom de base
  *     ne ressemblant pas a une base de production (pas de base test separee).
  *
- * Il n'est ni importe par main.ts, ni appele par seedAdmin(), ni branche au
+ * Il n'est ni importe par main.ts, ni appele par seedSuperAdmin(), ni branche au
  * bootstrap. Les identifiants viennent uniquement de l'environnement ou d'un
  * .env.test local ; aucun mot de passe n'est code en dur, journalise ou retourne.
  */
@@ -45,6 +45,8 @@ export interface AgentUserModel {
 export interface AgentUserSeedOptions {
   env?: Record<string, string | undefined>;
   userModel?: AgentUserModel;
+  /** Ferme de rattachement des comptes de test (obligatoire en base reelle). */
+  fermeId?: string | null;
   log?: (line: string) => void;
 }
 
@@ -292,6 +294,7 @@ export async function seedAgentUsers(
         password_hash: passwordHash,
         role: account.role,
         actif: account.actif,
+        ferme_id: options.fermeId ?? null,
       });
       results.push({
         key: account.key,

@@ -708,3 +708,273 @@ Exécutions et inspections de la review, le 2026-12-07 :
 
 VALIDÉ AVEC RÉSERVES : les deux blocages de la review précédente sont corrigés et prouvés par le code et par les 40 contrôles de sécurité rejoués — HAUTE-1 (payload réel `Utilisateurs` accepté et persisté) et MOYENNE-1 (inscription sans `prenom` autorisée) — sans aucun `CRITIQUE` restant vérifié, avec le frontend au vert (typecheck, lint à 0 erreur, build) et le versioning `2.3.0` aligné en code `0`. Les réserves portent sur les vulnérabilités npm résiduelles (HAUTE-2, non rejouées, à auditer et à accepter ou résorber par décision du propriétaire), la CSP partielle (MOYENNE-2), la couverture limitée aux contrôles isolés (MOYENNE-3) et les points FAIBLE relevés. La clôture reste subordonnée aux contrôles `security`, `visual_qa` et `integrated`. Aucun code source modifié, aucun commit, push, tag ou release effectué par cette review.
 
+
+---
+
+Rapport archivé : review.txt REMEDIATION-001 du 2026-12-08T23:09:00+00:00 (VALIDÉ AVEC RÉSERVES, remplacé par la revue MULTI-FERMES-001)
+
+task_id: REMEDIATION-001
+agent: reviewer
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-08T23:09:00+00:00"
+summary: Revue de l'état courant après les lots A à E de Bamse : lots A à D conformes dans le code et par les contrôles rejoués (69 vérifications de sécurité), lot E clos par acceptation propriétaire d'un risque npm résiduel inchangé, avec des réserves de CSP, de couverture réelle et de détails à transmettre aux contrôles visual_qa et integrated.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : REMEDIATION-001 - Résolution des problèmes restants
+- Version examinée : version applicative `2.3.0`
+- Scope : `fullstack`
+- Rapport d'implémentation : `.opencode/resume/fullstack.txt` (section frontend d'Ali, `stage_status: TERMINÉ` ; section backend de Bamse, `stage_status: TERMINÉ`, mise à jour 2026-12-08T18:01:17+00:00, lots A à E)
+- Consigne de revue : `.opencode/resume/plan.txt`, section « Prochain lot - Hadji, review, puis stop » et « Suite restante » (Lawibrahim)
+- Audits de sécurité repris comme acquis : `security.txt` de Hifadhui par lot (lot A `VALIDÉ AVEC RÉSERVES`, lot B `VALIDÉ`, lot C `VALIDÉ AVEC RÉSERVES`, lot D `VALIDÉ AVEC RÉSERVES` avec réserves `MOYENNE` non bloquantes, lot E `VALIDÉ AVEC RÉSERVES` sur risque résiduel accepté). La review qualité ne remplace pas ces audits et ne rend pas de verdict de sécurité.
+- Auteur : Hadji (agent `reviewer`)
+- Date : 2026-12-08T23:09:00+00:00
+- Ancien rapport : review REMEDIATION-001 du 2026-12-07T17:18:15+00:00 (`VALIDÉ AVEC RÉSERVES`), intégralement archivé dans `.opencode/history/review-log.md` avant remplacement.
+- Portée : qualité de l'état courant livré par Ali et Bamse, incluant les corrections Hadji antérieures (HAUTE-1, MOYENNE-1) et les lots A à E répondant à l'audit de Hifadhui. Aucun code source, script, test, donnée, commit, push ou tag modifié par cette review. TEST-SEED-001 reste une tâche backend séparée, non revu ici ; seul son contrôle en mémoire a été exécuté.
+
+## Nature du travail examiné
+
+Revue complète de l'état courant demandée par Lawibrahim après livraison des lots A à E par Bamse. Le lot A durcit les erreurs et les logs (`http-safe-messages.ts`, `AllExceptionsFilter`, `safe-log.ts`), le lot B borne le client PDF en streaming et masque les erreurs externes (`pdf-client.ts`, `RapportsController`), le lot C durcit les écritures de `bump_version.js` (temporaires exclusifs nettoyés, restauration best-effort explicite, verrou, sorties assainies), le lot D centralise CORS, CSP et en-têtes de sécurité (`http-security.ts`, `main.ts`), et le lot E constate l'inventaire npm résiduel clos par acceptation explicite du propriétaire le 2026-12-08, sans montée de version ni modification de dépendances.
+
+## Vérifications réalisées
+
+Exécutions et inspections de la review, le 2026-12-08 :
+
+- Lot A dans le code : `safeHttpError` ne renvoie un message 4xx que s'il appartient à l'allowlist de 31 littéraux (`SAFE_4XX_MESSAGES`), sinon un générique par statut avec `errorCode` stable ; en `5xx`, message générique et aucun détail ; le filtre ne journalise que `[errorId] méthode URL-sans-query → statut` (`all-exceptions.filter.ts:34-39`) ; `scrubRecord` applique une allowlist de clés et masque le reste, `safeUrl` retire query et fragment, `maskIp` masque l'adresse. Le drift allowlist/source est couvert par un contrôle dédié au vert.
+- Lot B dans le code : `readLimitedBody` lit par `getReader()`, contrôle `byteLength` avant accumulation, annule le flux dès dépassement (PDF 20 Mio, HTML 5 Mio), borne un `Content-Length` faux ou absent par la borne réelle, libère le corps sur rejet anticipé, distingue le délai pendant la lecture en `PdfServiceTimeoutError` ; MIME strict par égalité exacte après `split(';')` (`pdf-client.ts:31-34`) et signature `%PDF-` vérifiée ; le contrôleur répond `503` générique ou `504` générique avec `X-Error-Id`, sans corps, statut ni trace externe, et `safeFilename` pour `Content-Disposition`.
+- Lot C dans le code : temporaires créés en `wx` (`O_EXCL`) avec `randomUUID`, nettoyés si `write`/`fsync`/`close`/`rename` échoue, confinement revérifié juste avant le `rename` (`bump_version.js:330-375`) ; restauration des cibles déjà écrites avec détails structurés (`appliedTargets`, `unrestoredTargets`, `partialApplication`) et message honnête de restauration partielle (`bump_version.js:383-429`) ; verrou `.bump_version.lock` en `O_EXCL`, libéré en `finally` ; `sanitizeOutput` appliqué aux valeurs réfléchies (lignes 68-75, 226, 236, 283, 315, 416, 572).
+- Lot D dans le code : `parseCorsOrigins` rejette `*` exact, valide les origines http(s) et retire les doublons (`http-security.ts:14-46`) ; `buildConnectSrc` dérive les sources de l'environnement, localhost hors production seulement ; `buildCspContent` impose `script-src 'self'` sans `unsafe-inline` ni `unsafe-eval`, `object-src 'none'`, `base-uri 'self'`, `form-action 'self'`, `frame-ancestors 'none'` ; `buildSecurityHeaders` retire `X-XSS-Protection`, ajoute `Permissions-Policy`, `COOP`, `COEP`, `CORP`, `Cache-Control: no-store` et HSTS en production seulement ; `main.ts` applique les en-têtes à toutes les réponses et `Pragma: no-cache` sur `/auth` (lignes 53-83).
+- DTO durci (FAIBLE-S1) : `UpdateUtilisateurDto` rejette `null` sur tous les champs texte (`@ValidateIf` au lieu de `@IsOptional`), `nom` et `email` vides après trim sont rejetés, `prenom`/`telephone`/`adresse` vides restent acceptés pour effacement. HAUTE-1 et MOYENNE-1 restent corrigées dans le code relu.
+- `yarn --cwd backend typecheck` : code `0`. `yarn --cwd backend typecheck:scripts` : code `0`. `yarn --cwd backend verify:security` : code `0`, **69 contrôles réussis, 0 échec** (contrats auth et utilisateurs, allowlist 4xx et absence de drift, assainissement logs, CORS/CSP/headers, client et contrôleur PDF y compris timeout pendant le corps et MIME strict).
+- `yarn --cwd backend verify:seed` : code `0`, 22 contrôles réussis sur modèle factice en mémoire ; aucune écriture de seed lancée par la review.
+- `node --check bump_version.js` : code `0`. `node bump_version.js --check` et `--dry-run` : code `0`, `Version courante : 2.3.0`, cinq cibles `INCHANGE`. `node scripts/test-bump-version.js` : code `0`, **36 contrôles réussis, 0 échec** ; le contrôle de refus symlink signale toujours des privilèges insuffisants sur cette machine et n'exerce pas l'assertion.
+- `yarn --cwd frontend typecheck` : code `0`. `yarn --cwd frontend lint` : code `0`, 0 erreur et 7 avertissements `react-refresh/only-export-components`. `yarn --cwd frontend build` : code `0`, aucune alerte de chunk (plus gros chunk `vendor-charts` 380,77 kB) ; seul l'avertissement Yarn « No license field » subsiste.
+- Lot E rejoué partiellement par la review : `yarn --cwd backend audit --omit=dev` renvoie **12 vulnérabilités** (8 moderate, 4 high, 0 critical, 296 paquets audités, code de sortie 12), identique à l'inventaire consigné ; aucune dépendance n'a été modifiée. Le détail `yarn audit --groups dependencies` (7 avis en production selon Hifadhui) n'a pas été rejoué et reste repris de l'audit de sécurité.
+- `git diff --check` : code `0`. `git status --short` inspecté (102 lignes) : état préexistant et travaux préservés, aucun commit, push, tag, `checkout`, `reset`, `stash` ou `clean` effectué par la review.
+- `sayrhazi check` : code `0`, `VALIDE avec 4 alerte(s)`.
+- Non rejoués : appel réel au service PDF, réponses HTTP réelles du backend, observation navigateur, application Tauri, test DAST. Repris comme acquis : verdicts Hifadhui par lot et observation `/login` d'Ali (précédente), présentés comme tels et jamais comme des exécutions de la review.
+
+## Problèmes
+
+### CRITIQUE
+
+- Aucun `CRITIQUE` restant vérifié, en cohérence avec les audits de Hifadhui et la correction de l'inscription publique (rôle forcé `employe`, injection de `role` rejetée dans les 69 contrôles rejoués).
+
+### HAUTE
+
+1. HAUTE-S1 (lot E) — vulnérabilités npm techniquement présentes, risque accepté par le propriétaire.
+   - Preuve : `yarn --cwd backend audit --omit=dev` rejoué par la review renvoie 12 vulnérabilités (4 high, 8 moderate, 0 critical) ; décision d'acceptation du propriétaire consignée le 2026-12-08 dans la section lot E du rapport backend et confirmée par le verdict de Hifadhui ; aucune montée ni modification de dépendances dans ce lot.
+   - Impact : le risque n'est pas corrigé, il est accepté. L'exploitabilité reste bornée (aucun upload de fichier dans l'application pour `file-type`, pas d'exploit prouvé pour l'avis `@nestjs/core` selon l'audit), mais les correctifs existent et la dette demeure.
+   - Correction recommandée : ouvrir la tâche `MONTEE-DEPENDANCES` déjà recommandée (Nest 11, `file-type` 21 ESM, outillage `brace-expansion`/`minimatch`/`glob`) ; la présente review ne rouvre pas l'acceptation du propriétaire.
+
+### MOYENNE
+
+2. MOYENNE-S3 (lot D) — CSP style et CSP bureau incomplètes.
+   - Preuve : `style-src 'self' 'unsafe-inline'` conservé (`http-security.ts:76`), justifié par Emotion/Chakra et les modèles PDF ; `tauri.csp` reste du ressort frontend (Ali) et aucune application Tauri n'a été lancée ni testée.
+   - Impact : protection contre l'injection de styles affaiblie en production ; politique bureau non activée faute de preuve réelle.
+   - Correction recommandée : trancher `nonce`/`hash` contre acceptation explicite avec Hifadhui ; activer une CSP Tauri seulement après test réel de l'application de bureau (Ali, puis QA Zawadi).
+
+3. Couverture limitée aux fonctions et contrôles isolés.
+   - Preuve : 69 contrôles de sécurité, 36 contrôles bump et 22 contrôles seed rejoués sans base ni serveur ; les en-têtes, CORS et la CSP sont vérifiés comme fonctions pures, pas sur des réponses HTTP réelles ; aucun appel au service PDF réel, aucune page authentifiée observée dans cette review.
+   - Impact : un écart d'intégration (ordre des middlewares, `COEP`/`CORP` sur les réponses réelles, rendu PDF/HTML) ne serait pas détecté par ces contrôles.
+   - Correction recommandée : QA visuelle de Zawadi sur session connectée (rapports, PDF, édition utilisateur), puis contrôle `integrated` avec réponses HTTP réelles ; ne pas présenter ces contrôles isolés comme des tests de bout en bout.
+
+### FAIBLE
+
+4. Message utilisateur corrompu : `crǸer` au lieu de « créer ».
+   - Preuve : `backend/src/ventes/ventes.service.ts:142` émet « Un client est obligatoire pour crǸer une vente », repris tel quel dans l'allowlist (`http-safe-messages.ts:40`) ; déjà signalé par Hifadhui au lot A.
+   - Impact : texte fautif renvoyé au client ; entorse à la typographie française exigée. L'allowlist et la source étant cohérentes, le message passe, mais le client voit le caractère corrompu.
+   - Correction recommandée : corriger les deux occurrences en « créer » et laisser le contrôle de drift valider.
+
+5. Validation CORS et `connect-src` partielles sur les motifs wildcard.
+   - Preuve : `parseCorsOrigins` ne rejette que la valeur exacte `*` (`http-security.ts:25`) ; une origine comme `http://*` ou `http://*.example` passerait la validation `URL` ; `buildConnectSrc` accepte l'origine de `PDF_SERVICE_URL` sans rejeter un hôte wildcard (réserves FAIBLE-D1 et FAIBLE-D2 de Hifadhui).
+   - Impact : une origine wildcard malformée pourrait élargir `connect-src` au-delà de l'intention ; risque faible en l'absence d'exploitation d'une telle configuration.
+
+6. Sorties de `bump_version.js` : `sanitizeOutput` ne masque pas les motifs de secret.
+   - Preuve : `bump_version.js:68-75` neutralise ANSI/OSC, contrôles et longueur, mais un secret imprimable passé en ancienne version serait affiché tel quel (réserve FAIBLE-C3 de Hifadhui).
+   - Impact : une valeur sensible saisie dans une cible de versioning pourrait apparaître dans la sortie CLI locale ; exposition limitée à l'opérateur.
+
+7. Restauration et verrou de `bump_version.js` best-effort.
+   - Preuve : restauration partielle possible si une écriture et sa restauration échouent toutes deux (`bump_version.js:397-421`, message honnête sans prétention transactionnelle) ; verrou résiduel bloquant sans reprise automatique (lignes 441-445) ; nettoyage des temporaires en `EPERM`/`EACCES` non garanti ; le test symlink n'est toujours pas exercé sous Windows (privilèges insuffisants dans les 36 contrôles).
+   - Impact : en cas d'échec multiple, certaines cibles peuvent rester à l'ancienne version ; le message liste les cibles non restaurées, ce qui borne le risque.
+
+8. Forme d'erreur incohérente sur les réponses directes des rapports.
+   - Preuve : `RapportsController` répond encore en texte brut (`404`/`400`, `rapports.controller.ts:215`, `220`, `464`, `495`) alors que les erreurs du filtre reviennent en `{ statusCode, message, errorCode, errorId }`.
+   - Impact : contrat d'erreur hétérogène côté client sur ces routes ; comportement préexistant, non modifié par le lot B (qui ne touche que le relais PDF/HTML).
+
+9. Inventaire du lot E à préciser.
+   - Preuve : le rapport backend compte `brace-expansion` x5 et présente l'outillage comme « développement uniquement » ; l'audit de Hifadhui relève `brace-expansion` x6, une présence en production via `sequelize-typescript`, et que `--omit=dev` n'exclut pas `nodemon` (commande correcte : `--groups dependencies`, non rejouée par la review).
+   - Impact : précision documentaire de l'acceptation ; le total de 12 avis est confirmé par rejeu de la review.
+
+10. Points frontend et traçabilité déjà connus.
+    - 7 avertissements `react-refresh/only-export-components` au lint (Fast Refresh en développement), avertissement Yarn « No license field » (choix du propriétaire), avertissements React Router « future flags » non réobservés ici.
+    - Blocs machine dupliqués en tête de la section frontend du `fullstack.txt` (lignes 3 à 18) et vérifications backend répétées dans le rapport (lignes 159 à 178) : impact limité à la lecture automatique, les deux `stage_status: TERMINÉ` restant lisibles.
+
+## Points conformes
+
+- Lot A : allowlist 4xx sans réflexion de message brut, de tableau, de stack ou de corps externe ; logs limités à l'identifiant, la méthode, l'URL sans query et le statut ; métadonnées journalisées par allowlist de clés.
+- Lot B : lecture PDF/HTML bornée en streaming avant accumulation, MIME strict, signature vérifiée, timeout pendant la lecture mappé en `504`, erreurs externes masquées en `503`/`504` avec `X-Error-Id`.
+- Lot C : écritures atomiques par fichier en `wx`/`O_EXCL` avec nettoyage, restauration explicite, verrou anti-concurrence, sorties assainies ; `--check`/`--dry-run` en code `0` sans écriture.
+- Lot D : `*` exact rejeté en CORS, CSP scripts stricte, `connect-src` dérivé de l'environnement, en-têtes durcis sans `X-XSS-Protection`, HSTS en production seulement.
+- Lot E : inventaire rejoué identique (12 avis, 0 critical), aucune dépendance modifiée, acceptation du propriétaire consignée des deux côtés (backend et audit de sécurité).
+- Corrections antérieures toujours au vert dans les 69 contrôles rejoués : HAUTE-1, MOYENNE-1, inscription publique sans rôle, throttling, `JWT_SECRET`, révocation JWT, matrice de rôles.
+- Frontend : typecheck, lint à 0 erreur et build sans alerte de chunk rejoués ; versioning `2.3.0` aligné sur les cinq cibles.
+
+## Recommandations
+
+1. Laisser Zawadi réaliser la QA visuelle `REMEDIATION` (session connectée, rapports PDF/HTML, édition utilisateur, inscription) puis le contrôle `integrated` avec réponses HTTP réelles ; aucun rendu ne se déduit du code.
+2. Ouvrir la tâche `MONTEE-DEPENDANCES` pour résorber HAUTE-S1 plutôt que de prolonger l'acceptation ; trancher la CSP (`style-src`, `tauri.csp`) avec Hifadhui, Ali et un test Tauri réel.
+3. Corriger `crǸer` en « créer » aux deux endroits (FAIBLE-4), rejeter tout hôte wildcard en CORS et dans `PDF_SERVICE_URL` (FAIBLE-5), et rejouer le test symlink en CI ou avec privilèges.
+4. Harmoniser la forme d'erreur des réponses directes des rapports avec le format du filtre, sans changer les statuts ni les messages métier.
+
+## Limites de la review
+
+- Audit de sécurité non refait : les verdicts de Hifadhui par lot sont repris comme acquis ; aucun test DAST, aucune réponse HTTP réelle, aucun appel au service PDF réel, aucune observation navigateur, aucune application Tauri lancée par la review.
+- `yarn audit --groups dependencies` non rejoué (réserve FAIBLE-9 reprise de l'audit) ; l'inventaire `--omit=dev` a été rejoué et confirme le total de 12 avis.
+- Aucun serveur démarré, arrêté ou redémarré ; aucune base sollicitée ; aucun port occupé ; aucune donnée réelle utilisée. TEST-SEED-001 non revu (tâche séparée) : seul `verify:seed` en mémoire a été exécuté.
+- Les contrôles `visual_qa` et `integrated` du plan restent à réaliser ; la présente review ne vaut pas leur clôture.
+
+## Verdict
+
+VALIDÉ AVEC RÉSERVES : l'état courant après les lots A à E est conforme sur le périmètre revu — lot A (allowlist 4xx, logs assainis), lot B (PDF borné et masqué), lot C (écritures atomiques honnêtes), lot D (CORS/CSP/headers centralisés) vérifiés dans le code et par les contrôles rejoués (69 vérifications de sécurité, 36 contrôles bump, typechecks, lint et build au vert), lot E clos par l'acceptation explicite du propriétaire d'un risque npm résiduel rejoué à l'identique (12 avis, 0 critical) — sans aucun `CRITIQUE` restant vérifié. Les réserves portent sur HAUTE-S1 techniquement présente mais acceptée, la CSP style et bureau (MOYENNE-S3), la couverture limitée aux contrôles isolés sans preuve HTTP ni rendu réel, et les points FAIBLE relevés (`crǸer`, wildcards CORS, restauration best-effort, forme d'erreur des rapports). Conformément à la consigne du plan, la review s'arrête ici : la suite appartient à Zawadi (`visual_qa`) puis au contrôle `integrated`. Aucun code source modifié, aucun commit, push, tag ou release effectué par cette review.
+
+
+---
+
+Rapport archivé : review.txt MULTI-FERMES-001 du 2026-12-17T19:08:34+00:00 (CORRECTIONS NÉCESSAIRES, première passe, remplacé par la review de reprise R-MULTI-FERMES-001-1)
+
+task_id: MULTI-FERMES-001
+agent: reviewer
+status: CORRECTIONS NÉCESSAIRES
+next_agents: [build-back]
+completed_at: "2026-12-17T19:08:34+00:00"
+summary: Revue fullstack de MULTI-FERMES-001 : le panneau /superadmin, les gardes de rôles et l'API utilisateurs sont cohérents et les contrôles rejoués passent, mais le cloisonnement métier par ferme reste inachevé (ferme_id jamais renseigné à l'écriture, lectures globales, contraintes globales de cycle et de paramétrage), ce qui exige des corrections backend.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : MULTI-FERMES-001 - Multi-fermes, hiérarchie superadmin/admin/employé et panneau `/superadmin`
+- Version examinée : version applicative `2.3.0` (`CHANGELOG.md`, contrôlée par `node bump_version.js --check`)
+- Scope : `fullstack` (`agents_required: [build-front, build-back]`, contrôles requis `review`, `security`, `visual_qa`, `integrated`)
+- Rapport d'implémentation : `.opencode/resume/fullstack.txt` - section frontend d'Ali (`stage_status: TERMINÉ`, 2026-12-17T17:48:25+00:00) et section backend de Bamse (`stage_status: TERMINÉ`, 2026-12-17T18:32:25+00:00). Les deux sections sont terminées, condition nécessaire à cette review.
+- Note de traçabilité : `.opencode/resume/backend.txt` demandé par la consigne contient encore le rapport TEST-SEED-001 (2026-12-07) et ne couvre pas MULTI-FERMES-001 ; la source réelle du travail examiné est la section backend de `fullstack.txt`, complétée par le plan `plan.txt`.
+- Auteur : Hadji (agent `reviewer`)
+- Date : 2026-12-17T19:08:34+00:00
+- Ancien rapport : review REMEDIATION-001 du 2026-12-08T23:09:00+00:00 (`VALIDÉ AVEC RÉSERVES`), intégralement archivé dans `.opencode/history/review-log.md` avant remplacement.
+- Portée : qualité du code livré, cohérence avec le plan et les règles du projet, régressions et contrôles. Aucun code source, script, migration, donnée, commit, push ou tag modifié par cette review. Le verdict de sécurité reste celui de Hifadhui : les points ci-dessous qui touchent l'isolation des données doivent lui être transmis, sans que cette review rende de verdict de sécurité.
+
+## Nature du travail examiné
+
+Le lot MULTI-FERMES-001 introduit les fermes (`fermes`), le rôle plateforme `superadmin` (compte sans ferme, créé par le seed), l'admin de ferme et un espace `/superadmin` dédié. Côté frontend, Ali livre un layout plateforme séparé, cinq écrans (vue d'ensemble, fermes, admins, support, journal support), une page 403 et la redirection par rôle ; côté backend, Bamse livre la migration `2026-12-17_multi_fermes.sql`, les entités `Ferme` et `SupportAuditLog`, le module `/superadmin` gardé, l'inscription publique ferme + admin en transaction, le filtrage par ferme de la gestion des utilisateurs, le seed `superadmin` et le script de rattachement `link:ferme-admin`.
+
+## Vérifications réalisées
+
+Exécutions et inspections de la review, le 2026-12-17 :
+
+- Sections du rapport : les deux `stage_status: TERMINÉ` de `fullstack.txt` confirmés (Ali puis Bamse), conformément au scope `fullstack`.
+- `yarn --cwd backend typecheck` : code `0`.
+- `yarn --cwd backend typecheck:scripts` : code `0` (couvre `link-ferme-admin.ts`).
+- `yarn --cwd frontend typecheck` : code `0`.
+- `yarn --cwd frontend lint` : code `0`, 0 erreur et 7 avertissements `react-refresh/only-export-components` préexistants (`AppToast`, `ConflitCell` x3, `AuthContext`, `ConnectivityContext`, `DownloadContext`), aucun avertissement nouveau lié au lot.
+- `yarn --cwd frontend build` : code `0`, aucune alerte de chunk (plus gros chunk `vendor-charts` 380,77 kB, `index` 305,25 kB) ; seul l'avertissement Yarn « No license field » subsiste.
+- `node bump_version.js --check` : code `0`, `Version courante : 2.3.0`, cinq cibles `INCHANGE`.
+- `git diff --check` : code `0` (seul un avertissement CRLF/LF préexistant sur `.opencode/history/workflow-log.md`).
+- Inspection du code backend : `superadmin.service.ts`, `superadmin.controller.ts`, `superadmin.module.ts`, `support-audit-log.entity.ts`, `dto/support-access.dto.ts`, `fermes/ferme.entity.ts`, `auth.service.ts`, `auth.controller.ts`, `utilisateurs.controller.ts`, `jwt.strategy.ts`, `roles.guard.ts`, `user.entity.ts`, `common/constants.ts`, `app.module.ts`, `main.ts`, `seed/superadmin.seed.ts`, `scripts/link-ferme-admin.ts`, `migrations/2026-12-17_multi_fermes.sql`, entités racine modifiées, `cycles.service.ts`, `parametrages.service.ts`.
+- Inspection du code frontend : `App.tsx`, `AuthContext.tsx`, `Login.tsx`, `Utilisateurs.tsx`, `services/auth.service.ts`, `services/superadmin.service.ts`, `hooks/useAsyncData.ts`, `utils/dates.ts`, `components/layout/SuperAdminLayout.tsx`, composants et pages `superadmin/*`, tokens `admin.*` de `theme/ColorTheme.tsx`.
+- Non rejoués par la review, repris du rapport sans les présenter comme des exécutions de Hadji : les 35 contrôles d'intégration en process, l'exécution réelle de la migration sur `avipoul_dev`, les connexions HTTP réelles (superadmin, admin, comptable, employé), l'exécution réelle du seed superadmin et du script `link:ferme-admin`, les observations navigateur d'Ali, `yarn audit`. Aucune base de données n'a été sollicitée par cette review.
+
+## Problèmes
+
+### CRITIQUE
+
+- Aucun `CRITIQUE` vérifié dans le périmètre qualité de cette review. L'exposition inter-fermes décrite en HAUTE-1 doit être portée à l'audit de Hifadhui, qui seul rend le verdict de sécurité.
+
+### HAUTE
+
+1. Cloisonnement multi-fermes non appliqué aux données métier : les colonnes existent, les écritures et les lectures ne les utilisent pas.
+   - Preuve : `ferme_id` est ajouté aux entités racine (`backend/src/cycles/cycle.entity.ts:25`, `clients/client.entity.ts:25`, `alertes/alerte.entity.ts:23`, etc.) mais aucune écriture métier ne le renseigne : la recherche `ferme_id` ne trouve d'affectation que dans `auth.service.ts:116` et `:171` (ferme/admin et utilisateurs), `seed/agent_user.seed.ts:297` et `superadmin.service.ts:170` (journal). `CyclesService.findAll` liste tous les cycles sans filtre (`cycles.service.ts:92-100`) et `create` crée un cycle sans `ferme_id` (`cycles.service.ts:121-147`) ; `ParametragesService.getActif/create` travaillent sur un paramétrage actif global (`parametrages.service.ts:14-41`). Or `SuperadminService` filtre le support et les compteurs par `ferme_id` (`superadmin.service.ts:237-274` et `:284-363`).
+   - Impact : un admin d'une ferme peut lire et modifier les cycles, ventes, stocks, alertes, clients et paramétrages d'une autre ferme via les routes existantes ; et, dans la même ferme, les cycles/clients/alertes/produits créés après la migration ont `ferme_id = NULL`, donc sont invisibles du panneau support et faussent la page Fermes (compteur de cycles). L'isolation promise par le plan (« isolation stricte par ferme », « toute donnée métier appartient à une ferme ») n'est pas atteinte.
+   - Correction recommandée : tâche `build-back` dédiée avant mise en service : renseigner `ferme_id` à chaque création (directement ou via le cycle/la ferme parente) et filtrer toutes les lectures et écritures métier par la ferme de l'acteur ; à défaut, aligner immédiatement le support sur le rattachement réel aux cycles pour ne pas afficher des sections vides.
+
+2. Contraintes et singletons encore globaux, incompatibles avec plusieurs fermes.
+   - Preuve : `numero_cycle` est unique globalement (`cycles/cycle.entity.ts:27`), la numérotation est calculée sur le maximum global (`cycles.service.ts:132-135`) et le contrôle « un cycle est déjà en cours » porte sur toutes les fermes (`cycles.service.ts:122-129`) ; le paramétrage actif est un singleton global (`parametrages.service.ts:14-41`).
+   - Impact : deux fermes ne peuvent pas avoir chacune un cycle en cours ni un cycle n°1 ; les réglages d'une ferme s'appliquent à toutes les autres. Le multi-fermes est fonctionnellement bloqué dès la deuxième exploitation.
+   - Correction recommandée : contrainte unique par ferme `(ferme_id, numero_cycle)`, requêtes `en_cours` et numérotation limitées à la ferme, paramétrages rattachés à une ferme.
+
+3. DTO `class-validator` non appliqués au runtime `tsx` (préexistant, déjà consigné par Bamse).
+   - Preuve : rapport backend, section Problèmes classés (`HAUTE`, préexistant) ; `main.ts:85-91` configure `ValidationPipe` (`whitelist`, `forbidNonWhitelisted`, `transform`) mais les métadonnées de décorateurs ne sont pas émises à l'exécution. Les nouveaux DTO `RegisterFermeAdminDto` et `SupportAccessDto` en dépendent, même si `SuperadminService.requestSupportAccess` valide explicitement motif et section (`superadmin.service.ts:158-165`).
+   - Impact : validation d'entrée incomplète sur les nouvelles routes (format d'email, longueur de mot de passe, champs inconnus), au-delà des contrôles explicites des services.
+   - Correction recommandée : tâche dédiée pour rétablir l'émission des métadonnées (configuration `tsx`/TypeScript ou build compilé) et rejouer les contrôles ; ne pas considérer la validation de surface comme acquise d'ici là.
+
+### MOYENNE
+
+4. `fermes.actif` sans effet applicatif.
+   - Preuve : le champ existe (`fermes/ferme.entity.ts:26-27`) et est compté (`superadmin.service.ts:103`), mais aucun contrôle dans `AuthService.login` ni `JwtStrategy`, et aucun endpoint de gestion n'existe ; l'activation de la ferme est posée à `true` à la création (`auth.service.ts:104`, script de rattachement).
+   - Impact : une ferme désactivée continuerait d'accéder à l'application ; l'indicateur « Active/Inactive » du panneau n'a pas de conséquence.
+   - Correction recommandée : refuser la connexion et les tokens si la ferme est inactive, prévoir l'action superadmin correspondante, ou consigner explicitement l'acceptation.
+
+5. Page Admins : une requête HTTP par ferme.
+   - Preuve : `frontend/src/pages/superadmin/Admins.tsx:42-59` charge toutes les fermes puis appelle `getFermeAdmins` pour chacune via `Promise.allSettled`.
+   - Impact : latence et charge linéaires au nombre de fermes ; à l'échelle d'une plateforme, la page devient lente.
+   - Correction recommandée : endpoint agrégé `GET /superadmin/admins` paginé, ou documenter l'acceptation tant que le nombre de fermes reste faible.
+
+### FAIBLE
+
+6. Support : libellé de section désynchronisé du résultat affiché.
+   - Preuve : `frontend/src/pages/superadmin/Support.tsx:65-66` dérive `sectionLabel` de l'état courant `section`, utilisé pour le message de succès (`:267-268`) et la visionneuse (`:272`), alors que `result.response.section` porte la section réellement consultée. Changer le sélecteur après un succès affiche des données sous un autre libellé.
+   - Correction recommandée : dériver le libellé de `result.response.section`.
+
+7. Utilisateurs : actions proposées mais refusées sur un autre admin.
+   - Preuve : `frontend/src/pages/Utilisateurs.tsx:210-221` affiche la bascule d'activité et le bouton Modifier pour toutes les lignes, alors que `AuthService.findFermeUser` répond 403 pour un admin autre que soi-même (`auth.service.ts:384-388`).
+   - Impact : toasts d'erreur génériques et parcours trompeur ; correction : masquer ou désactiver ces actions pour les autres admins.
+
+8. Journal support silencieusement tronqué.
+   - Preuve : `superadmin.service.ts:185-189` limite à 200 entrées sans indication, et `JournalSupport.tsx` pagine localement ces données déjà tronquées.
+   - Correction recommandée : pagination serveur ou mention explicite de la limite.
+
+9. Contrainte `users_ferme_role_check` `NOT VALID` jamais validée.
+   - Preuve : `migrations/2026-12-17_multi_fermes.sql:107-116` ajoute la contrainte en `NOT VALID`, aucune `VALIDATE CONSTRAINT` n'est prévue.
+   - Impact : les lignes antérieures ne sont pas contrôlées ; après la reprise des données, la validation serait sans risque. Correction recommandée : valider la contrainte après la reprise.
+
+10. Documentation et traçabilité obsolètes.
+    - Preuve : `backend.txt` contient TEST-SEED-001 au lieu de MULTI-FERMES-001 ; `auth/dto/register.dto.ts:3-8` affirme encore que le rôle est forcé à `employe` alors que l'inscription crée désormais un admin de ferme ; `seed/agent_user.seed.ts:11` référence `seedAdmin()`, supprimé.
+    - Impact : lecture automatique et documentation trompeuses ; correction : mettre à jour les commentaires et le rapport backend.
+
+11. Vue d'ensemble : libellé imprécis.
+    - Preuve : `superadmin.service.ts:105-106` compte tous les comptes actifs/inactifs, superadmin inclus, alors que l'infobulle affiche « Tous rôles de ferme » (`Overview.tsx:105` et `:112`).
+    - Correction recommandée : filtrer par rôle de ferme ou corriger le libellé.
+
+12. Corps `null` sur `support-access` : erreur 500 au lieu de 400.
+    - Preuve : `superadmin.service.ts:159-165` protège `dto?.motif` mais lit `dto.section` sans garde ; un corps JSON `null` provoque un `TypeError`.
+    - Correction recommandée : `if (!dto || !isSupportSection(dto.section))`.
+
+## Points conformes
+
+- Inscription publique : crée la ferme et son premier admin dans une transaction unique (`auth.service.ts:85-139`) ; `RegisterFermeAdminDto` n'expose ni `role` ni `ferme_id`, et le service n'utilise jamais ces champs même si le corps en contient ; le superadmin n'est créé que par le seed (`superadmin.seed.ts`), jamais par `/auth/inscription`.
+- Rôles : `JwtStrategy` recharge l'utilisateur en base, vérifie `actif`, la révocation du mot de passe, un rôle connu et la cohérence ferme/rôle (`jwt.strategy.ts:23-59`) ; `role` et `ferme_id` du token ne sont pas pris comme autorité ; `RolesGuard` refuse un admin sans ferme et un superadmin avec ferme (`roles.guard.ts:35-42`).
+- `/superadmin` : contrôleur entièrement gardé (`JwtAuthGuard`, `RolesGuard`, `@Roles('superadmin')`, `superadmin.controller.ts:14-17`) ; `/utilisateurs` reste réservé à `admin` (`utilisateurs.controller.ts:26-29`).
+- Gestion des utilisateurs : un admin ne gère que sa ferme, un id étranger répond 404, un autre admin de sa ferme répond 403 (`auth.service.ts:363-390`) ; seuls `employe` et `comptable` sont attribuables, jamais `admin` ni `superadmin` (`auth.service.ts:145-181` et `:277-288`).
+- Support : motif 10 à 500 caractères et section contrôlés, journal écrit à chaque consultation (`superadmin.service.ts:152-183`), champs sensibles jamais renvoyés (attributs utilisateurs restreints et masquage récursif défensif, `:31-76`), ferme inconnue en 404 sans fuite.
+- Frontend : `/superadmin` inaccessible sans session (redirection `/login`), page 403 pour un rôle de ferme, redirection `superadmin → /superadmin` et `ferme → /dashboard` (`App.tsx:38-72`, `Login.tsx:34-38`) ; aucun lien `/superadmin` dans la navigation d'une ferme ; les routes React ne sont pas présentées comme une autorité de sécurité, le backend reste gardé.
+- Qualité/versioning : typechecks backend et scripts, typecheck/lint/build frontend et `bump_version.js --check` rejoués au vert, version `2.3.0` alignée ; aucun commit, push, tag ou release.
+
+## Recommandations
+
+1. Traiter HAUTE-1 et HAUTE-2 dans une tâche `build-back` avant toute mise en service multi-fermes : affecter `ferme_id` aux écritures métier, filtrer les lectures, puis rendre les contraintes de cycle et de paramétrage propres à chaque ferme. Sans cela, le panneau support livré ne voit pas les nouvelles données et deux fermes ne peuvent pas coexister.
+2. Transmettre à Hifadhui l'exposition inter-fermes (HAUTE-1), la désactivation de ferme sans effet (MOYENNE-4) et l'état du seed superadmin pour son audit ; ne pas considérer cette review comme un verdict de sécurité.
+3. Faire constater par Zawadi le rendu réel de `/superadmin`, `/utilisateurs` et `/dashboard` après intégration (`frontend_qa: apres_integration`) ; les observations d'Ali avec API interceptée ne sont pas une QA d'intégration.
+4. Consigner par Lawibrahim la décision de déploiement : la migration n'a été appliquée qu'à `avipoul_dev`, `avipoul` reste à migrer, et les variables `SUPERADMIN_*` sont nécessaires au premier démarrage.
+
+## Limites de la review
+
+- Aucun contrôle d'intégration en process rejoué (harnais ad hoc absent du dépôt), aucune base PostgreSQL sollicitée, aucun serveur démarré, arrêté ou redémarré, aucun port occupé, aucune connexion HTTP réelle, aucun seed ni script de rattachement exécuté, aucune observation navigateur.
+- La migration appliquée à `avipoul_dev` et son idempotence sont reprises du rapport de Bamse, non revérifiées ici ; l'état de `avipoul` n'a pas été inspecté.
+- `yarn audit` non rejoué ; les dépendances n'ont pas été modifiées par ce lot, l'audit sécurité reste à Hifadhui.
+- `backend.txt` périmé (TEST-SEED-001) : la review porte sur MULTI-FERMES-001 via `fullstack.txt` ; TEST-SEED-001 n'est pas revu ici.
+- Les contrôles `security`, `visual_qa` et `integrated` du plan restent à réaliser ; la présente review ne vaut pas leur clôture.
+
+## Verdict
+
+CORRECTIONS NÉCESSAIRES : le socle livré est cohérent et bien gardé - inscription ferme + admin transactionnelle sans escalade, superadmin seedé côté serveur uniquement, rôles et ferme rechargés depuis la base, `/superadmin` et `/utilisateurs` correctement protégés, gestion des utilisateurs limitée à la ferme, support journalisé et masqué, panneau frontend complet et routé par rôle, avec typechecks, lint, build et contrôle de version au vert. Mais le multi-fermes n'est pas encore opérant : les écritures métier ne renseignent jamais `ferme_id` alors que le support et les compteurs le filtrent (HAUTE-1), les lectures métier restent globales entre fermes (HAUTE-1), et les contraintes globales de numérotation de cycle, de cycle en cours et de paramétrage empêchent deux fermes de coexister (HAUTE-2) ; s'y ajoute le problème préexistant de validation DTO au runtime `tsx` (HAUTE-3) et des réserves moyennes et faibles. Le rework est orienté `build-back` ; les points de sécurité doivent être transmis à Hifadhui avant tout `integrated`.
+

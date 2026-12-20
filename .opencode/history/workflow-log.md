@@ -63,3 +63,27 @@
 - [2026-12-07 08:56:41] qa.txt produit malgré le timeout pour VERSIONING-002.
 - [2026-12-07 08:56:41] visual_qa terminée pour VERSIONING-002
 - [2026-12-07 08:56:41] convergence (2/3) : review OK, visual_qa OK, security ÉCHEC
+- [2026-12-17 18:41:14] vague : review (MULTI-FERMES-001)
+- [2026-12-17 18:41:14] review déclenchée pour MULTI-FERMES-001
+- [2026-12-17 18:41:14] backend.txt TERMINÉ (MULTI-FERMES-001) -> appel de hadji [muse-ember-1.1] (modèle opencode/muse-ember-1.1-free) [session Sayrhazi MULTI-FERMES-001 hadji 20261217-184114-001b]
+- [2026-12-17 18:42:04] review échouée pour MULTI-FERMES-001
+- [2026-12-17 18:44:18] vague : review (MULTI-FERMES-001)
+- [2026-12-17 18:44:18] review déclenchée pour MULTI-FERMES-001
+- [2026-12-17 18:44:18] backend.txt TERMINÉ (MULTI-FERMES-001) -> appel de hadji [subq-savant-1.4] (modèle opencode/subq-savant-1.4-free) [session Sayrhazi MULTI-FERMES-001 hadji 20261217-184418-0018]
+- [2026-12-17 19:11:46] review terminée pour MULTI-FERMES-001
+- [2026-12-17 19:11:49] vague : rework (MULTI-FERMES-001)
+- [2026-12-17 19:11:49] rework déclenchée pour MULTI-FERMES-001
+- [2026-12-17 19:11:49] review.txt CORRECTIONS NÉCESSAIRES (MULTI-FERMES-001) -> appel de lawibrahim [subq-savant-1.4] (modèle opencode/subq-savant-1.4-free) [session Sayrhazi MULTI-FERMES-001 lawibrahim 20261217-191149-0019]
+- [2026-12-17 19:14:39] rework terminée pour MULTI-FERMES-001
+- [2026-12-17 19:29:30] vague : rework (MULTI-FERMES-001)
+- [2026-12-17 19:29:30] rework déclenchée pour MULTI-FERMES-001
+- [2026-12-17 19:29:30] review.txt CORRECTIONS NÉCESSAIRES (MULTI-FERMES-001) -> appel de bamse [subq-savant-1.4] (modèle opencode/subq-savant-1.4-free) [session Sayrhazi MULTI-FERMES-001 bamse 20261217-192930-007d]
+- [2026-12-17 19:29:43] rework échouée pour MULTI-FERMES-001
+- [2026-12-17 20:31:48] vague : rework (MULTI-FERMES-001)
+- [2026-12-17 20:31:48] rework déclenchée pour MULTI-FERMES-001
+- [2026-12-17 20:31:48] review.txt CORRECTIONS NÉCESSAIRES (MULTI-FERMES-001) -> appel de bamse [subq-savant-1.4] (modèle opencode/subq-savant-1.4-free) [session Sayrhazi MULTI-FERMES-001 bamse 20261217-203148-007e]
+- [2026-12-17 20:31:56] rework échouée pour MULTI-FERMES-001
+- [2026-12-18 09:10:18] vague : security (MULTI-FERMES-001)
+- [2026-12-18 09:10:18] security déclenchée pour MULTI-FERMES-001
+- [2026-12-18 09:10:18] backend.txt TERMINÉ (MULTI-FERMES-001) -> appel de hifadhui [subq-savant-1.4] (modèle opencode/subq-savant-1.4-free) [session Sayrhazi MULTI-FERMES-001 hifadhui 20261218-091018-000c]
+- [2026-12-18 09:11:38] security échouée pour MULTI-FERMES-001

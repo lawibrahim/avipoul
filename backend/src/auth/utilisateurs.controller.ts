@@ -7,6 +7,7 @@ import {
   Param,
   Patch,
   Post,
+  Req,
   UseGuards,
 } from '@nestjs/common';
 import { ApiParam } from '@nestjs/swagger';
@@ -16,7 +17,13 @@ import { Roles } from './roles.decorator.js';
 import { AuthService } from './auth.service.js';
 import { CreateUtilisateurDto } from './dto/create-utilisateur.dto.js';
 import { UpdateUtilisateurDto } from './dto/update-utilisateur.dto.js';
+import type { AuthenticatedUser } from './authenticated-user.js';
+import { ValidBody } from '../common/valid-body.decorator.js';
 
+/**
+ * Gestion des comptes d'une ferme par son admin.
+ * Toute operation est limitee a la ferme de l'admin connecte (AuthService).
+ */
 @Controller('utilisateurs')
 @UseGuards(JwtAuthGuard, RolesGuard)
 @Roles('admin')
@@ -24,36 +31,40 @@ export class UtilisateursController {
   constructor(@Inject(AuthService) private readonly authService: AuthService) {}
 
   @Get()
-  findAll() {
-    return this.authService.findAll();
+  findAll(@Req() req: { user: AuthenticatedUser }) {
+    return this.authService.findAll(req.user);
   }
 
   @ApiParam({ name: 'id', description: "ID de l'utilisateur" })
   @Get(':id')
-  findOne(@Param('id') id: string) {
-    return this.authService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.authService.findOne(id, req.user);
   }
 
   @Post()
-  create(@Body() dto: CreateUtilisateurDto) {
-    return this.authService.register(dto, dto.role);
+  create(@ValidBody(CreateUtilisateurDto) dto: CreateUtilisateurDto, @Req() req: { user: AuthenticatedUser }) {
+    return this.authService.createUtilisateur(dto, req.user);
   }
 
   @ApiParam({ name: 'id', description: "ID de l'utilisateur" })
   @Patch(':id')
-  update(@Param('id') id: string, @Body() dto: UpdateUtilisateurDto) {
-    return this.authService.update(id, dto);
+  update(
+    @Param('id') id: string,
+    @ValidBody(UpdateUtilisateurDto) dto: UpdateUtilisateurDto,
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.authService.update(id, dto, req.user);
   }
 
   @ApiParam({ name: 'id', description: "ID de l'utilisateur" })
   @Patch(':id/toggle-actif')
-  toggleActif(@Param('id') id: string) {
-    return this.authService.toggleActif(id);
+  toggleActif(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.authService.toggleActif(id, req.user);
   }
 
   @ApiParam({ name: 'id', description: "ID de l'utilisateur" })
   @Delete(':id')
-  remove(@Param('id') id: string) {
-    return this.authService.remove(id);
+  remove(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.authService.remove(id, req.user);
   }
 }

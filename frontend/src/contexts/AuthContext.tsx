@@ -1,5 +1,12 @@
 import { createContext, useContext, useState, useEffect, useCallback, ReactNode } from 'react';
-import { User, authService, matchCredential, saveCredential } from '../services/auth.service';
+import {
+  User,
+  FermeSummary,
+  RegisterPayload,
+  authService,
+  matchCredential,
+  saveCredential,
+} from '../services/auth.service';
 import { generateUUID } from '../utils/uuid';
 
 const CACHED_USER_KEY = 'avipoul_user';
@@ -31,7 +38,8 @@ interface AuthContextType {
   user: User | null;
   token: string | null;
   loading: boolean;
-  login: (email: string, mot_de_passe: string) => Promise<void>;
+  login: (email: string, mot_de_passe: string) => Promise<User>;
+  register: (payload: RegisterPayload) => Promise<{ user: User; ferme: FermeSummary | null }>;
   logout: () => void;
   refreshProfile: () => Promise<void>;
 }
@@ -73,13 +81,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [token, refreshProfile]);
 
-  const login = async (email: string, mot_de_passe: string) => {
+  const login = async (email: string, mot_de_passe: string): Promise<User> => {
     try {
       const res = await authService.login({ email, mot_de_passe });
       setToken(res.token);
       setUser(res.utilisateur);
       localStorage.setItem(CACHED_USER_KEY, JSON.stringify(res.utilisateur));
       await saveCredential(email, mot_de_passe, res.utilisateur);
+      return res.utilisateur;
     } catch (err) {
       if (isNetworkError(err)) {
         const cachedUser = await matchCredential(email, mot_de_passe);
@@ -87,11 +96,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setToken(`offline:${generateUUID()}`);
           setUser(cachedUser);
           localStorage.setItem(CACHED_USER_KEY, JSON.stringify(cachedUser));
-          return;
+          return cachedUser;
         }
       }
       throw err;
     }
+  };
+
+  // Inscription publique : la ferme et son premier admin sont créés côté serveur.
+  const register = async (
+    payload: RegisterPayload,
+  ): Promise<{ user: User; ferme: FermeSummary | null }> => {
+    const res = await authService.register(payload);
+    setToken(res.token);
+    setUser(res.utilisateur);
+    localStorage.setItem(CACHED_USER_KEY, JSON.stringify(res.utilisateur));
+    await saveCredential(payload.email, payload.mot_de_passe, res.utilisateur);
+    return { user: res.utilisateur, ferme: res.ferme ?? null };
   };
 
   const logout = () => {
@@ -102,7 +123,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   };
 
   return (
-    <AuthContext.Provider value={{ user, token, loading, login, logout, refreshProfile }}>
+    <AuthContext.Provider value={{ user, token, loading, login, register, logout, refreshProfile }}>
       {children}
     </AuthContext.Provider>
   );

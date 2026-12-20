@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { Link as RouterLink, useNavigate } from 'react-router-dom';
 import {
   Box,
   Button,
-  Heading,
+  FormControl,
+  FormLabel,
   HStack,
   Input,
   InputGroup,
@@ -11,14 +12,32 @@ import {
   InputRightElement,
   Text,
   VStack,
-  IconButton,
 } from '@chakra-ui/react';
-import { FiEye, FiEyeOff, FiMoon, FiSun } from 'react-icons/fi';
+import { FiEye, FiEyeOff } from 'react-icons/fi';
 import { useAuth } from '../contexts/AuthContext';
 import logo from '../assets/img/logo.png';
-import { useThemeMode } from '../theme/ThemeMode';
 import PoultryBackground from '../components/PoultryBackground';
+import AuthWelcomePanel, {
+  MobileThemeToggle,
+  type WelcomeMessage,
+} from '../components/layout/AuthWelcomePanel';
 import { useAppToast } from '../components/AppToast';
+
+const WELCOME_MESSAGES: WelcomeMessage[] = [
+  {
+    title: 'Votre ferme vous attend',
+    description:
+      'Connectez-vous pour reprendre vos cycles, vos ventes et vos stocks là où vous les avez laissés.',
+  },
+  {
+    title: 'Content de vous revoir',
+    description: 'Retrouvez vos données d’élevage et votre équipe au même endroit.',
+  },
+];
+
+// Un message reste affiché 24 h avant de laisser la place à l'autre.
+// Passer à 48 h : WELCOME_MESSAGE_DURATION_MS = 48 * 60 * 60 * 1000.
+const WELCOME_MESSAGE_DURATION_MS = 24 * 60 * 60 * 1000;
 
 export default function Login() {
   const [email, setEmail] = useState('');
@@ -26,7 +45,6 @@ export default function Login() {
   const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const toast = useAppToast();
-  const { colorMode, toggleThemeMode } = useThemeMode();
   const { login } = useAuth();
   const navigate = useNavigate();
 
@@ -34,8 +52,8 @@ export default function Login() {
     e.preventDefault();
     setLoading(true);
     try {
-      await login(email, motDePasse);
-      navigate('/dashboard');
+      const connectedUser = await login(email, motDePasse);
+      navigate(connectedUser.role === 'superadmin' ? '/superadmin' : '/dashboard');
     } catch (err: unknown) {
       const axiosErr = err as { response?: { data?: { message?: string } } };
       toast.error(axiosErr.response?.data?.message || 'Erreur de connexion');
@@ -48,45 +66,12 @@ export default function Login() {
     <Box minH="100vh" bg="surface.0" display="flex" position="relative" overflow="hidden">
       <PoultryBackground />
 
-      {/* Partie gauche : voile noir transparent */}
-      <Box
-        position="relative"
-        flex={1}
-        bg={colorMode === 'light' ? 'rgba(0, 0, 0, 0.1)' : 'rgba(0, 0, 0, 0.2)'}
-        display={{ base: 'none', md: 'block' }}
-      >
-        <Box
-          h="100%"
-          display="flex"
-          flexDirection="column"
-          alignItems="center"
-          justifyContent="center"
-          textAlign="center"
-          px={8}
-        >
-          <VStack spacing={4}>
-            <Heading size="lg" color="text.1">
-              Bienvenue sur Avipoul
-            </Heading>
-            <Text color="text.1" fontSize="sm" maxW="320px">
-              Pilotez votre élevage avicole en toute simplicité : suivez vos cycles, gérez ventes,
-              stocks et finances depuis une seule plateforme.
-            </Text>
-          </VStack>
-        </Box>
-
-        <IconButton
-          position="absolute"
-          bottom={4}
-          left={4}
-          aria-label="Changer de thème"
-          icon={colorMode === 'light' ? <FiMoon size={18} /> : <FiSun size={18} />}
-          variant="ghost"
-          size="sm"
-          color="text.1"
-          onClick={toggleThemeMode}
-        />
-      </Box>
+      {/* Partie gauche : voile noir transparent, message de bienvenue et thème */}
+      <AuthWelcomePanel
+        messages={WELCOME_MESSAGES}
+        variantKey="login"
+        variantDurationMs={WELCOME_MESSAGE_DURATION_MS}
+      />
 
       {/* Partie droite : contenu de connexion */}
       <Box
@@ -98,23 +83,22 @@ export default function Login() {
         px={{ base: 14, md: 4 }}
         py={10}
       >
+        <MobileThemeToggle />
         <VStack spacing={6} as="form" onSubmit={handleSubmit} w="full" maxW="420px">
           <VStack spacing={1}>
             <HStack spacing={2}>
-              <Image
-                // src={colorMode === 'light' ? logoLight : logoDark}
-                src={logo}
-                alt="AVIPOUL"
-                h="40px"
-              />
+              <Image src={logo} alt="AVIPOUL" h="40px" />
             </HStack>
             <Text color="text.3" fontSize="sm">Gestion avipoul — Connexion</Text>
           </VStack>
 
           <VStack spacing={4} w="full">
-            <Box w="full">
-              <Text mb={1} fontSize="sm" color="text.2">Email</Text>
+            <FormControl isRequired>
+              <FormLabel htmlFor="login-email" mb={1} fontSize="sm" color="text.2">
+                Email
+              </FormLabel>
               <Input
+                id="login-email"
                 type="email"
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
@@ -124,16 +108,18 @@ export default function Login() {
                 placeholder="adresse@email.com"
                 fontSize="sm"
                 h={8}
+                autoComplete="username"
                 required
               />
-            </Box>
+            </FormControl>
 
-            <Box w="full">
-              <Text mb={1} fontSize="sm" color="text.2">
+            <FormControl isRequired>
+              <FormLabel htmlFor="login-mot-de-passe" mb={1} fontSize="sm" color="text.2">
                 Mot de passe
-              </Text>
+              </FormLabel>
               <InputGroup size="sm"> {/* Ajout de size="sm" pour harmoniser le groupe */}
                 <Input
+                  id="login-mot-de-passe"
                   type={showPassword ? 'text' : 'password'}
                   value={motDePasse}
                   onChange={(e) => setMotDePasse(e.target.value)}
@@ -149,7 +135,7 @@ export default function Login() {
                   pr="2.5rem"
                   required
                   borderRadius="md"
-                  autoComplete="new-password"
+                  autoComplete="current-password"
                 />
                 {/* Contrainte de hauteur h={8} pour s'aligner parfaitement sur l'input */}
                 <InputRightElement h={8} w="2.5rem">
@@ -159,6 +145,7 @@ export default function Login() {
                     h="1.5rem"
                     w="1.5rem"
                     minW="auto"
+                    aria-label={showPassword ? 'Masquer le mot de passe' : 'Afficher le mot de passe'}
                     onClick={() => setShowPassword(!showPassword)}
                     color="text.3"
                     p={0}
@@ -168,7 +155,7 @@ export default function Login() {
                   </Button>
                 </InputRightElement>
               </InputGroup>
-            </Box>
+            </FormControl>
           </VStack>
 
           <Button
@@ -184,6 +171,20 @@ export default function Login() {
           >
             Se connecter
           </Button>
+
+          <HStack justify="center" spacing={1} fontSize="sm" color="text.3">
+            <Text>Pas encore de compte ?</Text>
+            <Button
+              as={RouterLink}
+              to="/inscription"
+              variant="link"
+              size="sm"
+              color="accent.1"
+              fontWeight="semibold"
+            >
+              Créer une ferme
+            </Button>
+          </HStack>
         </VStack>
       </Box>
     </Box>

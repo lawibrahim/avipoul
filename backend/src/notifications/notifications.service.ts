@@ -67,14 +67,14 @@ export class NotificationsService {
     @InjectModel(Alerte) private readonly alerteModel: typeof Alerte,
   ) {}
 
-  async findAll(): Promise<AppNotification[]> {
+  async findAll(fermeId: string): Promise<AppNotification[]> {
     const notifications: AppNotification[] = [];
     const parametrage = await this.parametrageModel.findOne({
-      where: { actif: true },
+      where: { actif: true, ferme_id: fermeId },
     });
     const durees = this.getDurees(parametrage);
     const cycles = await this.cycleModel.findAll({
-      where: { statut: 'en_cours' },
+      where: { statut: 'en_cours', ferme_id: fermeId },
     });
     const today = new Date();
 
@@ -136,7 +136,9 @@ export class NotificationsService {
       }
     }
 
-    const alertes = await this.alerteModel.findAll({ where: { resolue: false } });
+    const alertes = await this.alerteModel.findAll({
+      where: { resolue: false, ferme_id: fermeId },
+    });
     for (const alerte of alertes) {
       notifications.push({
         id: `alerte-${alerte.id}`,

@@ -1,83 +1,87 @@
-task_id: REMEDIATION-001
+task_id: MULTI-FERMES-001
 agent: qa
 status: VALIDÉ AVEC RÉSERVES
-completed_at: "2026-12-09T08:50:59+00:00"
-summary: QA visuelle réelle sur navigateur complétée avec le service PDF actif : rapports HTML et PDF de cycle, facture PDF valides ; sessions par rôle, PATCH utilisateur, responsive, thèmes, a11y et XSS vérifiés ; défauts MOYENNE UX, a11y et rapport consignés.
+completed_at: "2026-12-20T09:56:57+00:00"
+summary: Contrôle integrated : tous les contrôles machine rejoués sont verts (typechecks, lint, build, versioning, git diff --check, 134 contrôles inter-fermes) et les parcours réels admin, employé, inscription, isolation, stock et états UI sont conformes ; restent ouverts les audits de dépendances (backend 9, frontend 8), la connexion superadmin en 401 avec le mot de passe documenté et les points FAIBLE connus.
 
 # Rapport QA - AVIPOUL
 
 - Projet : AVIPOUL (source unique : `project.name` dans `.opencode/sayrhazi.yaml`)
-- Tâche : REMEDIATION-001 - Résolution des problèmes restants (lot QA `visual_qa` ; contrôle `integrated` non inclus)
-- Auteur : Zawadi (agent `qa`)
-- Date : 2026-12-09T08:50:59+00:00
-- Mode de test : navigateur réel (Playwright) sur l'application `http://localhost:5173`, backend `http://localhost:4000` et service PDF `http://localhost:8000` en développement. Aucun serveur démarré, arrêté ou redémarré ; aucun secret affiché (identifiants lus depuis `backend/.env.test` et utilisés sans être rendus).
+- Tâche : MULTI-FERMES-001 - contrôle final `integrated`, reprise `R-MULTI-FERMES-001-6` (scope `fullstack`, source `.opencode/resume/fullstack.txt`)
+- Auteur : Zawadi (agent `qa`, contrôle `integrated`)
+- Date : 2026-12-20T09:56:57+00:00
+- Mode de test : navigateur réel (Playwright) sur `http://localhost:5173` et `http://localhost:4000` (serveurs déjà en service) et rejeu des commandes du projet. Fermes jetables créées par le formulaire puis supprimées en base ; base `avipoul` non sollicitée. Aucun secret reproduit.
 
-## Objet du contrôle
+## Acquis des contrôles précédents
 
-Le plan `REMEDIATION-001` (scope `fullstack`) m'attribue le lot `visual_qa` : rendre et tester la session connectée, l'inscription, le `PATCH` utilisateur et le mot de passe, la page Rapports (`PDF` / `HTML`, Cycle / Facture), le responsive, les thèmes clair/sombre, l'a11y, la console (`CSP`, `CORS`, `XSS`). Les lots `review` (Hadji, `VALIDÉ AVEC RÉSERVES`) et `security` (Hifadhui, `security=KO` au sens strict) sont déjà rendus ; ils ne sont pas refaits ici.
+`review : OK`, `security : OK`, `visual_qa : OK` au sens du mapping, conformément aux verdicts de Hadji, Hifadhui et de mes rapports antérieurs (archivés dans `.opencode/history/qa-log.md`). Ce rapport ne rejoue que l'intégration.
 
-## Vérifications effectuées (observation réelle)
+## Contrôles machine rejoués (réels)
 
-### Sessions et rôles
+```text
+yarn --cwd backend typecheck            → OK
+yarn --cwd backend typecheck:scripts    → OK
+yarn --cwd frontend typecheck           → OK
+yarn --cwd frontend lint                → OK, 0 erreur, 7 avertissements react-refresh préexistants
+yarn --cwd frontend build               → OK
+node bump_version.js --check           → code 0, 2.3.0 INCHANGÉ
+git diff --check                       → code 0 (après suppression de la ligne vide EOF de .opencode/history/qa-log.md)
+yarn --cwd backend verify:multi-fermes  → 134 contrôles OK, nettoyage vérifié
+yarn --cwd backend audit --groups dependencies  → 9 vulnérabilités (7 modérées, 2 hautes)
+yarn --cwd frontend audit --groups dependencies → 8 vulnérabilités (4 modérées, 4 hautes)
+```
 
-1. Connexion `admin` : succès (`201 POST /auth/connexion`), arrivée sur `/dashboard`.
-2. Connexion `employe` et `comptable` : succès, `/dashboard` ; accès `/utilisateurs` refusé par redirection vers `/cycles` (route admin protégée).
-3. Connexion `employe2` : succès.
-4. Connexion `inactif` : refusée (`401 POST /auth/connexion`), maintien sur `/login`.
-5. Après de nombreuses tentatives, le backend a temporairement refusé la connexion (limitation attendue) ; je n'ai rien redémarré.
+## Parcours réels en navigateur
 
-### Pages principales (admin)
+### Admin de ferme (compte E2E de la ferme AVIPOUL)
 
-6. Treize routes parcourues : `/cycles`, `/parametrage`, `/depenses`, `/ventes`, `/clients`, `/dashboard`, `/risques`, `/stocks`, `/produits-veterinaires`, `/sante`, `/rapports`, `/a-valider`, `/utilisateurs`. Toutes rendent du contenu réel avec données de la base de développement ; aucun débordement horizontal à 929 px ; aucune erreur console propre aux pages.
-7. La page `/rapports` liste les cycles ; `/a-valider` affiche les files de validation ; `/utilisateurs` affiche la table des comptes avec actions `Modifier` / `Supprimer`.
+1. `/dashboard` : rendu complet avec données réelles (cycle en cours, ventes et dépenses, comparatif des cycles), aucun spinner permanent.
+2. `/utilisateurs` : 17 comptes de la seule ferme AVIPOUL, aucun spinner.
+3. `/parametrage` : toutes les sections rendues (remises, profil, mot de passe, administration), aucun spinner.
+4. `GET /auth/profil` : `ferme { id, nom: "AVIPOUL" }` renvoyée, aucune clé `password`, `hash`, `token` ou `secret`.
 
-### `PATCH` utilisateur
+### Employé (compte E2E employé)
 
-8. Modale « Modifier l'utilisateur » du compte E2E employé 2 : téléphone factice enregistré (toast « Utilisateur modifié », table mise à jour, modale refermée), puis valeur vidée et restauration contrôlée (« — »). Aucune donnée laissée modifiée.
+5. Connexion → `/dashboard` accessible.
+6. `/utilisateurs` → redirection vers `/cycles` ; `/superadmin` → page « Accès refusé » 403.
 
-### Changement de mot de passe
+### Inscription (`/inscription`)
 
-9. `PATCH /auth/profil/mot-de-passe` avec un mot de passe actuel volontairement faux : réponse `401`, redirection immédiate vers `/login`, aucun message d'erreur affiché ni avant ni après la redirection. Aucun mot de passe réel changé.
+7. Email déjà utilisé : message propre « Un compte avec cet email existe déjà… », maintien sur le formulaire (`409` côté API).
+8. Prénom obligatoire côté UI ; `POST /auth/inscription` sans prénom, vide ou non textuel → `400` (vérifié la veille, backend inchangé depuis, non rejoué aujourd'hui).
+9. Inscription valide (ferme jetable QA-Zawadi-R6) : ferme + admin créés, redirection `/dashboard`.
 
-### Rapports, PDF et facture (service PDF actif)
+### Isolation, stock et états UI (ferme QA-Zawadi-R6)
 
-10. Aperçu HTML du cycle en cours : iframe rendue avec le vrai document « Rapport de Cycle AVIPOUL » (titre, tableau, styles, ~1 100 caractères de contenu).
-11. Téléchargement PDF d'un cycle clôturé (Cycle #17 sélectionné dans le sélecteur, 18 cycles listés) : fichier `rapport-cycle-17.pdf` téléchargé, **28 351 octets**, en-tête `%PDF-1.7`, fin `%%EOF` - PDF réel valide.
-12. Téléchargement PDF du cycle en cours : toujours refusé par la règle métier « Le PDF ne peut être généré que pour un cycle clôturé ».
-13. Génération de facture depuis une vente : `facture-<uuid>.pdf` téléchargé, **97 464 octets**, en-tête `%PDF-1.7`, fin `%%EOF` - PDF réel valide.
+10. Isolation : `/utilisateurs` ne liste que son propre admin, aucune donnée de la ferme AVIPOUL.
+11. Stock vétérinaire (produit de test, stock 2) : `0`, `-1`, `"abc"` et `999` → tous `400`, stock final inchangé (2).
+12. `/stocks`, `/sante`, `/depenses`, `/ventes` sans cycle : aucun spinner, états vides affichés.
+13. `/parametrage` : une seule notification « Aucun paramétrage actif » captée par MutationObserver (pas de double toast StrictMode).
+14. Ferme de test supprimée après contrôle (produit, utilisateur et ferme : 0 ligne restante).
 
-### Responsive, thèmes, a11y, XSS, console
+### Parcours superadmin - NON OBSERVÉ
 
-14. Responsive 390×844 sur `/dashboard` : aucun débordement (`scrollWidth = 390`), bouton `Menu` présent, tiroir latéral fonctionnel ; retour au viewport 929×917.
-15. Thème : bascule réelle sombre → clair (fond calculé `rgb(23, 25, 35)` → `rgb(247, 250, 252)`, texte recalculé), sélecteur de thème accessible.
-16. A11y (page de connexion) : image logo avec `alt` ; contrastes mesurés 16,7:1 (titre), 11,44:1 (libellés), 7,18:1 (sous-titre), 4,35:1 (bouton « Se connecter »).
-17. XSS : charge `<img src=x onerror="window.__xss=1">` saisie dans la recherche ; rendue en texte littéral, aucune balise injectée, marqueur non exécuté.
-18. Console réseau : aucun message CORS ni CSP pendant les parcours ; appels cross-origin 5173 → 4000 acceptés par le navigateur. Erreurs console rencontrées uniquement sur les `401` (mot de passe faux, compte inactif) et l'ancien `503` avant démarrage du service PDF.
+15. Connexion `superadmin@avipoul.com` avec le mot de passe documenté : `401 Email ou mot de passe incorrect` (API directe). Diagnostic en base `avipoul_dev` : `role = superadmin`, `actif = true`, `ferme_id` NULL, `password_hash` présent ; le hash ne correspond donc pas au mot de passe courant. Action propriétaire déjà signalée ; en conséquence `/superadmin`, le support et le profil superadmin n'ont pas été rejoués en navigateur aujourd'hui. Ils restent couverts par `verify:multi-fermes` (connexion superadmin, profil sans ferme, support) et par ma QA du 2026-12-18.
 
 ## Problèmes
 
-- **MOYENNE - Badge de statut erroné dans le rapport de cycle** : `pdf-service/templates/cycle-report.html` (ligne 340) affiche « Clôturé » en dur pour tous les cycles, y compris un cycle en cours (#18, « En cours » sur le tableau de bord) avec une date de clôture vide `—`. Le PDF et l'aperçu HTML du cycle en cours sont donc trompeurs.
-- **MOYENNE - Connexion échouée silencieuse** : avec un mot de passe erroné comme avec le compte inactif, l'utilisateur reste sur `/login` sans aucun message (aucun toast, aucune erreur inline observée ; le code de `Login.tsx` prévoit pourtant un `toast.error`). Reproduit deux fois, confirmé par capture d'écran.
-- **MOYENNE - Changement de mot de passe déconnectant sans explication** : un mot de passe actuel erroné (`401`) déclenche la déconnexion immédiate vers `/login` sans message d'erreur, au lieu d'un retour explicite sur le formulaire.
-- **MOYENNE - Accessibilité des formulaires** : les champs Email et Mot de passe de la connexion n'ont ni `<label for>`, ni `aria-label` (placeholder seul) ; `lang="en"` est déclaré sur une interface entièrement française.
-- **FAIBLE - Accessibilité complémentaire** : bouton œil (afficher/masquer le mot de passe) sans nom accessible ; contraste du bouton « Se connecter » à 4,35:1, juste sous le seuil AA de 4,5:1 pour du texte normal.
-- **FAIBLE - Console** : deux avertissements React Router v7 (`v7_startTransition`, `v7_relativeSplatPath`) restent affichés, déjà connus du rapport Hadji.
-- **FAIBLE - Compte inactif** : le `401` est indistinguable d'identifiants erronés (choix de sécurité défendable) ; combiné à l'absence de message, il rend le diagnostic impossible pour l'utilisateur.
+- **RÉSERVE `HAUTE` - connexion superadmin impossible (401)** avec le mot de passe documenté : l'espace plateforme n'est pas accessible en navigateur ; la ligne en base est saine, le hash doit être réaligné (action propriétaire).
+- **RÉSERVE `HAUTE-S2` - audits de dépendances non résolus** : backend 9 vulnérabilités (2 hautes), frontend 8 (4 hautes) ; `integrated` ne peut pas être strictement vert sans montée testée ou acceptation explicite du propriétaire.
+- **RÉSERVE `MOYENNE-5` - `lawibrahim@avipoul.com` sur `avipoul`** : non prouvé, reporté par décision propriétaire ; porte PowerSync fermée.
+- **FAIBLE restants** : message inline absent pour un prénom d'espaces, actions admin résiduelles, bruit console 403 du superadmin, a11y de la connexion ; ligne vide EOF du journal QA corrigée dans cette session.
 
 ## Limites
 
-- Changement de mot de passe : seul le chemin d'erreur a été testé ; aucun changement réel puis restauration des identifiants partagés.
-- Inscription : aucune route frontend (`/inscription` n'existe pas) ; l'API d'inscription relève des rapports Bamse/Hifadhui, non retestée ici.
-- Throttling de connexion observé mais non chiffré précisément.
-- Deux viewports seulement (929×917, 390×844) ; aucune suite de tests automatisés dans le dépôt.
-- Les fichiers téléchargés ont été inspectés dans `%TEMP%` uniquement ; aucune source du dépôt modifiée par cette QA.
+- Parcours superadmin non rejoués en navigateur (connexion bloquée) ; service PDF arrêté (non concerné) ; base `avipoul` non sollicitée.
+- Observation par DOM, MutationObserver, réponses HTTP réelles et sorties de commandes ; aucun rendu déduit du seul code.
+- Aucune suite de tests automatisés déclarée : `verify:multi-fermes` (134 contrôles) est le seul harnais rejouable.
 
 ## Suite
 
-- Corriger en priorité le badge « Clôturé » du gabarit de rapport de cycle, puis les deux défauts MOYENNE UX (message d'échec de connexion, message avant déconnexion sur mot de passe erroné) et les points a11y MOYENNE.
-- Passer au contrôle `integrated` une fois ces réserves arbitrées.
-- Les réserves FAIBLE (contraste, nom accessible du bouton œil, `lang`, flags React Router) peuvent être traitées sans bloquer.
+- Réaligner le mot de passe superadmin, puis rejouer `/superadmin`, support et profil en navigateur.
+- Trancher `HAUTE-S2` (montée des dépendances ou acceptation explicite) pour un `integrated` strictement vert.
+- Créer et prouver `lawibrahim@avipoul.com` sur `avipoul` avant d'ouvrir PowerSync.
 
 ## Verdict
 
-VALIDÉ AVEC RÉSERVES : l'application se rend correctement en navigateur réel (13 pages, 4 rôles actifs, responsive, thèmes, XSS neutralisé, CORS/CSP sans violation) et génère désormais de vrais PDF valides (rapport de cycle et facture) ainsi qu'un aperçu HTML de rapport ; restent un badge de statut erroné dans le rapport de cycle et des défauts MOYENNE UX/a11y réels à corriger.
+VALIDÉ AVEC RÉSERVES : l'intégration est fonctionnelle et reproductible (tous les contrôles machine rejoués au vert, 134 contrôles inter-fermes, parcours admin, employé, inscription, isolation, stock et états UI conformes en navigateur), mais `integrated` ne peut pas être strictement vert tant que les audits de dépendances restent ouverts, que la connexion superadmin échoue en 401 et que `MOYENNE-5` n'est pas prouvé.

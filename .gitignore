@@ -93,3 +93,6 @@ frontend/src-tauri-test.tar
 
 # Brouillons 
 AVIPOUL-LOCAL-FIRST-POWERSYNC.md
+
+# Scripts sensibles
+backend/scripts/reset-superadmin-password.cjs

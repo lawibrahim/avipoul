@@ -20,7 +20,12 @@ export class Cycle extends Model {
   @Column({ type: DataType.UUID, defaultValue: DataType.UUIDV4 })
   declare id: string;
 
-  @Column({ type: DataType.INTEGER, allowNull: false, unique: true })
+  /** Ferme proprietaire de la donnee (cloisonnement multi-fermes). */
+  @Column({ type: DataType.UUID, allowNull: true })
+  declare ferme_id: string | null;
+
+  /** Unique par ferme (index cycles_ferme_numero_uq), pas globalement. */
+  @Column({ type: DataType.INTEGER, allowNull: false })
   declare numero_cycle: number;
 
   @Column({ type: DataType.DATEONLY, allowNull: false })

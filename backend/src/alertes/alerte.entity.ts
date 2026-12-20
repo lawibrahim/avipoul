@@ -18,6 +18,10 @@ export class Alerte extends Model {
   @Column({ type: DataType.UUID, defaultValue: DataType.UUIDV4 })
   declare id: string;
 
+  /** Ferme proprietaire de la donnee (cloisonnement multi-fermes). */
+  @Column({ type: DataType.UUID, allowNull: true })
+  declare ferme_id: string | null;
+
   @Column({ type: DataType.TEXT, allowNull: false })
   declare type_alerte: string;
 

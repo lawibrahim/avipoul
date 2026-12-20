@@ -1,5 +1,12 @@
 import api from './api';
 
+export type UserRole = 'superadmin' | 'admin' | 'comptable' | 'employe';
+
+export interface FermeSummary {
+  id: string;
+  nom: string;
+}
+
 export interface User {
   id: string;
   nom: string;
@@ -7,7 +14,11 @@ export interface User {
   email: string;
   telephone?: string;
   adresse?: string;
-  role: string;
+  role: UserRole;
+  actif?: boolean;
+  ferme_id?: string | null;
+  // Fourni par GET /auth/profil (contrat MULTI-FERMES-001) : null pour un superadmin.
+  ferme?: FermeSummary | null;
   photo?: string;
   created_at?: string;
   updated_at?: string;
@@ -18,15 +29,22 @@ export interface LoginPayload {
   mot_de_passe: string;
 }
 
+// Contrat MULTI-FERMES-001 : l'inscription publique crée une ferme et son premier admin.
+// Le DTO n'expose ni role, ni ferme_id (jamais de superadmin par cette route).
 export interface RegisterPayload {
+  nom_ferme: string;
   nom: string;
+  prenom?: string;
   email: string;
   mot_de_passe: string;
+  telephone?: string;
+  adresse?: string;
 }
 
 export interface AuthResponse {
   token: string;
   utilisateur: User;
+  ferme?: FermeSummary | null;
 }
 
 export const authService = {

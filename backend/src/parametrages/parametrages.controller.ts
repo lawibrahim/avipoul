@@ -16,6 +16,9 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { ParametragesService } from './parametrages.service.js';
 import { UpdateParametrageDto } from './dto/update-parametrage.dto.js';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
+import { requireFermeId } from '../common/ferme-scope.js';
+import { ValidBody } from '../common/valid-body.decorator.js';
 
 @Controller('parametrages')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -24,29 +27,33 @@ export class ParametragesController {
 
   @Roles('admin', 'comptable', 'employe')
   @Get('current')
-  getCurrent() {
-    return this.parametragesService.getActif();
+  getCurrent(@Req() req: { user: AuthenticatedUser }) {
+    return this.parametragesService.getActif(requireFermeId(req.user));
   }
 
   @Roles('admin', 'comptable', 'employe')
   @Get()
-  getActif() {
-    return this.parametragesService.getActif();
+  getActif(@Req() req: { user: AuthenticatedUser }) {
+    return this.parametragesService.getActif(requireFermeId(req.user));
   }
 
   @Roles('admin')
   @Put('current')
   updateCurrent(
-    @Body() dto: UpdateParametrageDto,
-    @Req() req: { user: { id: string } },
+    @ValidBody(UpdateParametrageDto) dto: UpdateParametrageDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
-    return this.parametragesService.updateCurrent(dto, req.user.id);
+    return this.parametragesService.updateCurrent(
+      dto,
+      req.user.id,
+      requireFermeId(req.user),
+    );
   }
 
   @Roles('admin')
   @Post()
-  create(@Req() req: { user: { id: string } }) {
-    return this.parametragesService.create(req.user.id);
+  create(@Req() req: { user: AuthenticatedUser }) {
+    return this.parametragesService.create(req.user.id, requireFermeId(req.user));
   }
 
   @Roles('admin')
@@ -54,9 +61,9 @@ export class ParametragesController {
   @Patch(':id')
   update(
     @Param('id') id: string,
-    @Body() dto: UpdateParametrageDto,
-    @Req() req: { user: { id: string } },
+    @ValidBody(UpdateParametrageDto) dto: UpdateParametrageDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
-    return this.parametragesService.update(id, dto, req.user.id);
+    return this.parametragesService.update(id, dto, req.user.id, requireFermeId(req.user));
   }
 }

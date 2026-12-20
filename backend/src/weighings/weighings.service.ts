@@ -6,6 +6,7 @@ import { Cycle } from '../cycles/cycle.entity.js';
 import { MouvementStock } from '../stocks/mouvement-stock.entity.js';
 import { Mortalite } from '../sante/mortalite.entity.js';
 import { CreatePeseeDto } from './dto/create-pesee.dto.js';
+import { assertFermeOwned } from '../common/ferme-scope.js';
 
 @Injectable()
 export class WeighingsService {
@@ -19,6 +20,14 @@ export class WeighingsService {
     @InjectModel(Mortalite)
     private readonly mortaliteModel: typeof Mortalite,
   ) {}
+
+  /** Verifie que le cycle parent appartient a la ferme ; 404 sinon. */
+  async assertCycleInFerme(cycleId: string, fermeId: string): Promise<void> {
+    const cycle = await this.cycleModel.findByPk(cycleId, {
+      attributes: ['id', 'ferme_id'],
+    });
+    assertFermeOwned(cycle, fermeId, 'Cycle', cycleId);
+  }
 
   async findByCycle(cycleId: string): Promise<PeseeHebdo[]> {
     return this.peseeModel.findAll({

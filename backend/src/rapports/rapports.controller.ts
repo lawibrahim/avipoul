@@ -1,4 +1,4 @@
-import { Controller, Get, Param, Res, UseGuards } from '@nestjs/common';
+import { Controller, Get, Param, Req, Res, UseGuards } from '@nestjs/common';
 import { ApiParam } from '@nestjs/swagger';
 import { Response } from 'express';
 import { InjectConnection } from '@nestjs/sequelize';
@@ -9,6 +9,8 @@ import { RolesGuard } from '../auth/roles.guard.js';
 import { Roles } from '../auth/roles.decorator.js';
 import { AppLogger } from '../logger/logger.service.js';
 import { safeFilename } from '../common/safe-log.js';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
+import { requireFermeId } from '../common/ferme-scope.js';
 import {
   PdfServiceError,
   PdfServiceTimeoutError,
@@ -98,10 +100,10 @@ export class RapportsController {
     res.status(timedOut ? 504 : 503).send(timedOut ? timeoutMessage : unavailableMessage);
   }
 
-  private async buildPayload(id: string) {
+  private async buildPayload(id: string, fermeId: string) {
     const cycles = await this.sequelize.query(
-      `SELECT * FROM cycles WHERE id = :id LIMIT 1`,
-      { replacements: { id }, type: 'SELECT' },
+      `SELECT * FROM cycles WHERE id = :id AND ferme_id = :fermeId LIMIT 1`,
+      { replacements: { id, fermeId }, type: 'SELECT' },
     );
     const cycle = (cycles as any[])[0];
 
@@ -156,8 +158,8 @@ export class RapportsController {
     const effectifVivant = effectifInitial - totalMortalite;
     const coutRevientParPoulet = effectifVivant > 0 ? coutTotal / effectifVivant : 0;
     const parametrageRows = await this.sequelize.query(
-      `SELECT prix_vente_standard FROM parametrages WHERE actif = true LIMIT 1`,
-      { type: 'SELECT' },
+      `SELECT prix_vente_standard FROM parametrages WHERE actif = true AND ferme_id = :fermeId LIMIT 1`,
+      { replacements: { fermeId }, type: 'SELECT' },
     );
     const prixVenteStandard = Number((parametrageRows as any[])[0]?.prix_vente_standard) || 0;
     const seuilRentabilite = prixVenteStandard > 0 ? Math.ceil(coutTotal / prixVenteStandard) : 0;
@@ -209,8 +211,12 @@ export class RapportsController {
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get('cycle/:id/pdf')
-  async getCyclePdf(@Param('id') id: string, @Res() res: Response) {
-    const payload = await this.buildPayload(id);
+  async getCyclePdf(
+    @Param('id') id: string,
+    @Req() req: { user: AuthenticatedUser },
+    @Res() res: Response,
+  ) {
+    const payload = await this.buildPayload(id, requireFermeId(req.user));
     if (!payload) {
       res.status(404).send('Cycle non trouvé');
       return;
@@ -232,8 +238,12 @@ export class RapportsController {
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get('cycle/:id/html')
-  async getCycleHtml(@Param('id') id: string, @Res() res: Response) {
-    const payload = await this.buildPayload(id);
+  async getCycleHtml(
+    @Param('id') id: string,
+    @Req() req: { user: AuthenticatedUser },
+    @Res() res: Response,
+  ) {
+    const payload = await this.buildPayload(id, requireFermeId(req.user));
     if (!payload) {
       res.status(404).send('Cycle non trouvé');
       return;
@@ -242,7 +252,7 @@ export class RapportsController {
     await this.forwardHtml(res, '/rapport-cycle-html', payload);
   }
 
-  private async buildFacturePayload(venteId: string) {
+  private async buildFacturePayload(venteId: string, fermeId: string) {
     const rows = await this.sequelize.query(
       `SELECT v.*, c.nom AS client_nom, c.type_client AS client_type, c.contact AS client_contact,
               c.email AS client_email, c.adresse AS client_adresse,
@@ -250,9 +260,9 @@ export class RapportsController {
        FROM ventes v
        LEFT JOIN clients c ON v.client_id = c.id
        LEFT JOIN cycles cy ON v.cycle_id = cy.id
-       WHERE v.id = :id
+       WHERE v.id = :id AND cy.ferme_id = :fermeId
        LIMIT 1`,
-      { replacements: { id: venteId }, type: 'SELECT' },
+      { replacements: { id: venteId, fermeId }, type: 'SELECT' },
     );
 
     const row = (rows as any[])[0];
@@ -264,8 +274,10 @@ export class RapportsController {
 
     const countResult = await this.sequelize.query(
       `SELECT COUNT(*)::int AS cnt FROM ventes v2
-       WHERE EXTRACT(YEAR FROM v2.date) = :year AND EXTRACT(MONTH FROM v2.date) = :month`,
-      { replacements: { year: yyyy, month: parseInt(mm) }, type: 'SELECT' },
+       JOIN cycles cy2 ON v2.cycle_id = cy2.id
+       WHERE EXTRACT(YEAR FROM v2.date) = :year AND EXTRACT(MONTH FROM v2.date) = :month
+         AND cy2.ferme_id = :fermeId`,
+      { replacements: { year: yyyy, month: parseInt(mm), fermeId }, type: 'SELECT' },
     );
     const seq = ((countResult as any[])[0]?.cnt || 0);
     const numero = `FAC-${yyyy}${mm}-${String(seq).padStart(6, '0')}`;
@@ -333,14 +345,14 @@ export class RapportsController {
     };
   }
 
-  private async generateSuffix(year: number, month: number): Promise<string> {
-    const now = new Date();
-    const todayStr = now.toISOString().slice(0, 10);
+  private async generateSuffix(year: number, month: number, fermeId: string): Promise<string> {
     const countResult = await this.sequelize.query(
       `SELECT COUNT(*)::int AS cnt FROM ventes v
+       JOIN cycles cy ON v.cycle_id = cy.id
        WHERE EXTRACT(YEAR FROM v.date) = :year
-         AND EXTRACT(MONTH FROM v.date) = :month`,
-      { replacements: { year, month }, type: 'SELECT' },
+         AND EXTRACT(MONTH FROM v.date) = :month
+         AND cy.ferme_id = :fermeId`,
+      { replacements: { year, month, fermeId }, type: 'SELECT' },
     );
     const seq = ((countResult as any[])[0]?.cnt || 0) + 1;
     if (seq <= 999999) {
@@ -354,7 +366,7 @@ export class RapportsController {
     return result;
   }
 
-  private async buildFactureGroupeePayload(clientId: string, cycleId: string) {
+  private async buildFactureGroupeePayload(clientId: string, cycleId: string, fermeId: string) {
     const rows = await this.sequelize.query(
       `SELECT v.*, c.nom AS client_nom, c.type_client AS client_type, c.contact AS client_contact,
               c.email AS client_email, c.adresse AS client_adresse,
@@ -362,9 +374,9 @@ export class RapportsController {
        FROM ventes v
        LEFT JOIN clients c ON v.client_id = c.id
        LEFT JOIN cycles cy ON v.cycle_id = cy.id
-       WHERE v.client_id = :clientId AND v.cycle_id = :cycleId
+       WHERE v.client_id = :clientId AND v.cycle_id = :cycleId AND cy.ferme_id = :fermeId
        ORDER BY v.date ASC`,
-      { replacements: { clientId, cycleId }, type: 'SELECT' },
+      { replacements: { clientId, cycleId, fermeId }, type: 'SELECT' },
     );
 
     if (!(rows as any[]).length) return null;
@@ -373,7 +385,7 @@ export class RapportsController {
     const now = new Date();
     const yyyy = now.getFullYear();
     const mm = String(now.getMonth() + 1).padStart(2, '0');
-    const suffix = await this.generateSuffix(yyyy, now.getMonth() + 1);
+    const suffix = await this.generateSuffix(yyyy, now.getMonth() + 1, fermeId);
     const numero = `FAC-${yyyy}${mm}-${suffix}`;
 
     const dateEmission = now.toLocaleDateString('fr-FR', { day: '2-digit', month: '2-digit', year: 'numeric' });
@@ -457,9 +469,14 @@ export class RapportsController {
   async getFactureGroupeePdf(
     @Param('clientId') clientId: string,
     @Param('cycleId') cycleId: string,
+    @Req() req: { user: AuthenticatedUser },
     @Res() res: Response,
   ) {
-    const payload = await this.buildFactureGroupeePayload(clientId, cycleId);
+    const payload = await this.buildFactureGroupeePayload(
+      clientId,
+      cycleId,
+      requireFermeId(req.user),
+    );
     if (!payload) {
       res.status(404).send('Aucune vente trouvée pour ce client et ce cycle');
       return;
@@ -475,9 +492,14 @@ export class RapportsController {
   async getFactureGroupeeHtml(
     @Param('clientId') clientId: string,
     @Param('cycleId') cycleId: string,
+    @Req() req: { user: AuthenticatedUser },
     @Res() res: Response,
   ) {
-    const payload = await this.buildFactureGroupeePayload(clientId, cycleId);
+    const payload = await this.buildFactureGroupeePayload(
+      clientId,
+      cycleId,
+      requireFermeId(req.user),
+    );
     if (!payload) {
       res.status(404).send('Aucune vente trouvée pour ce client et ce cycle');
       return;
@@ -489,8 +511,12 @@ export class RapportsController {
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Get('facture/:id/pdf')
-  async getFacturePdf(@Param('id') id: string, @Res() res: Response) {
-    const payload = await this.buildFacturePayload(id);
+  async getFacturePdf(
+    @Param('id') id: string,
+    @Req() req: { user: AuthenticatedUser },
+    @Res() res: Response,
+  ) {
+    const payload = await this.buildFacturePayload(id, requireFermeId(req.user));
     if (!payload) {
       res.status(404).send('Vente non trouvée');
       return;
@@ -502,8 +528,12 @@ export class RapportsController {
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID de la vente' })
   @Get('facture/:id/html')
-  async getFactureHtml(@Param('id') id: string, @Res() res: Response) {
-    const payload = await this.buildFacturePayload(id);
+  async getFactureHtml(
+    @Param('id') id: string,
+    @Req() req: { user: AuthenticatedUser },
+    @Res() res: Response,
+  ) {
+    const payload = await this.buildFacturePayload(id, requireFermeId(req.user));
     if (!payload) {
       res.status(404).send('Vente non trouvée');
       return;

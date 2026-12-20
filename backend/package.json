@@ -12,6 +12,8 @@
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "typecheck:scripts": "tsc -p tsconfig.scripts.json --noEmit",
     "seed:agent-users": "tsx scripts/seed-agent-users.ts",
+    "link:ferme-admin": "tsx scripts/link-ferme-admin.ts",
+    "verify:multi-fermes": "tsx scripts/verify-multi-fermes.ts",
     "backup": "tsx scripts/backup.ts",
     "restore": "tsx scripts/restore.ts",
     "validate-backup": "tsx scripts/validate-backup.ts",

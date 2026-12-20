@@ -4,6 +4,8 @@ import { AppController } from './app.controller.js';
 import { AppService } from './app.service.js';
 import { LoggerModule } from './logger/logger.module.js';
 import { User } from './auth/user.entity.js';
+import { Ferme } from './fermes/ferme.entity.js';
+import { SupportAuditLog } from './superadmin/support-audit-log.entity.js';
 import { Cycle } from './cycles/cycle.entity.js';
 import { MouvementStock } from './stocks/mouvement-stock.entity.js';
 import { ProduitVeterinaire } from './stocks/produit-veterinaire.entity.js';
@@ -41,6 +43,7 @@ import { Conflit } from './conflits/conflit.entity.js';
 import { ConflitsModule } from './conflits/conflits.module.js';
 import { PeseeHebdo } from './weighings/pesee-hebdo.entity.js';
 import { WeighingsModule } from './weighings/weighings.module.js';
+import { SuperadminModule } from './superadmin/superadmin.module.js';
 
 @Module({
   imports: [
@@ -49,7 +52,7 @@ import { WeighingsModule } from './weighings/weighings.module.js';
       uri: process.env.DATABASE_URL,
       dialect: 'postgres',
       logging: false,
-      models: [User, Cycle, MouvementStock, ProduitVeterinaire, Mortalite, Vaccination, Parametrage, Depense, Vente, Client, Alerte, Risque, RemiseConfiguration, Device, Conflit, PeseeHebdo],
+      models: [User, Ferme, SupportAuditLog, Cycle, MouvementStock, ProduitVeterinaire, Mortalite, Vaccination, Parametrage, Depense, Vente, Client, Alerte, Risque, RemiseConfiguration, Device, Conflit, PeseeHebdo],
       synchronize: false,
     }),
     AuthModule,
@@ -74,6 +77,7 @@ import { WeighingsModule } from './weighings/weighings.module.js';
     SyncModule,
     ConflitsModule,
     WeighingsModule,
+    SuperadminModule,
   ],
   controllers: [AppController],
   providers: [AppService],

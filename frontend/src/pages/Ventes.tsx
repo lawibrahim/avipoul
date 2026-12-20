@@ -138,9 +138,15 @@ export default function Ventes() {
   }, [selectedCycle, toast, urlCycleId]);
 
   const loadVentes = useCallback(() => {
-    if (!selectedCycle) return Promise.resolve();
-    return ventesService
-      .getByCycle(selectedCycle)
+    if (!selectedCycle) {
+      // Ferme sans cycle : ne jamais laisser le chargement actif.
+      return Promise.resolve().then(() => setVentesLoading(false));
+    }
+    return Promise.resolve()
+      .then(() => {
+        setVentesLoading(true);
+        return ventesService.getByCycle(selectedCycle);
+      })
       .then(setVentes)
       .catch(() => {
         toast.error('Erreur lors du chargement des ventes');

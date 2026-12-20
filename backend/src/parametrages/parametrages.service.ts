@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import { Parametrage } from './parametrage.entity.js';
 import { User } from '../auth/user.entity.js';
 import { UpdateParametrageDto } from './dto/update-parametrage.dto.js';
+import { assertFermeOwned } from '../common/ferme-scope.js';
 
 @Injectable()
 export class ParametragesService {
@@ -11,9 +12,9 @@ export class ParametragesService {
     private readonly parametrageModel: typeof Parametrage,
   ) {}
 
-  async getActif() {
+  async getActif(fermeId: string) {
     const param = await this.parametrageModel.findOne({
-      where: { actif: true },
+      where: { actif: true, ferme_id: fermeId },
       order: [['created_at', 'DESC']],
       include: [
         {
@@ -26,9 +27,9 @@ export class ParametragesService {
     return param || null;
   }
 
-  async create(userId?: string) {
+  async create(userId: string, fermeId: string) {
     const currentActif = await this.parametrageModel.findOne({
-      where: { actif: true },
+      where: { actif: true, ferme_id: fermeId },
     });
     if (currentActif) {
       await currentActif.update({ actif: false });
@@ -36,26 +37,49 @@ export class ParametragesService {
 
     return this.parametrageModel.create({
       actif: true,
+      ferme_id: fermeId,
       created_by: userId || null,
     });
   }
 
-  async update(id: string, dto: UpdateParametrageDto, userId?: string) {
+  /** Champs modifiables uniquement : jamais ferme_id, created_by ou updated_by. */
+  private payloadFrom(dto: UpdateParametrageDto): Record<string, unknown> {
+    const payload: Record<string, unknown> = {};
+    const champs = [
+      'cout_standard_poussin',
+      'prix_vente_standard',
+      'seuil_mortalite_critique_pct',
+      'seuil_stock_bas_jours',
+      'duree_phase_preparation',
+      'duree_phase_demarrage',
+      'duree_phase_croissance',
+      'duree_phase_finition',
+      'duree_phase_commercialisation',
+      'duree_phase_nettoyage',
+    ] as const;
+    for (const key of champs) {
+      if (dto[key] !== undefined) payload[key] = dto[key];
+    }
+    return payload;
+  }
+
+  async update(id: string, dto: UpdateParametrageDto, userId: string, fermeId: string) {
     const param = await this.parametrageModel.findByPk(id);
     if (!param) {
       throw new NotFoundException(`Paramétrage #${id} non trouvé`);
     }
-    await param.update({ ...dto, updated_by: userId || null });
+    assertFermeOwned(param, fermeId, 'Paramétrage', id);
+    await param.update({ ...this.payloadFrom(dto), updated_by: userId || null });
     return param;
   }
 
-  async updateCurrent(dto: UpdateParametrageDto, userId?: string) {
-    const param = await this.getActif();
+  async updateCurrent(dto: UpdateParametrageDto, userId: string, fermeId: string) {
+    const param = await this.getActif(fermeId);
     if (!param) {
-      const created = await this.create(userId);
-      return created.update({ ...dto, updated_by: userId || null });
+      const created = await this.create(userId, fermeId);
+      return created.update({ ...this.payloadFrom(dto), updated_by: userId || null });
     }
-    await param.update({ ...dto, updated_by: userId || null });
+    await param.update({ ...this.payloadFrom(dto), updated_by: userId || null });
     return param;
   }
 }

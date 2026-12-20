@@ -1,11 +1,12 @@
 import {
   IsDateString,
-  IsDecimal,
   IsEnum,
   IsNotEmpty,
+  IsNumber,
   IsOptional,
   IsString,
   IsUUID,
+  Min,
 } from 'class-validator';
 
 export class CreateDepenseDto {
@@ -22,7 +23,8 @@ export class CreateDepenseDto {
   categorie!: 'poussins' | 'aliments' | 'veterinaire' | 'infrastructure' | 'imprevu';
 
   @IsNotEmpty()
-  @IsDecimal()
+  @IsNumber()
+  @Min(0)
   montant!: number;
 
   @IsNotEmpty()

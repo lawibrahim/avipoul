@@ -4,6 +4,7 @@ import { PassportModule } from '@nestjs/passport';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { ThrottlerModule } from '@nestjs/throttler';
 import { User } from './user.entity.js';
+import { Ferme } from '../fermes/ferme.entity.js';
 import { AuthService } from './auth.service.js';
 import { AuthController } from './auth.controller.js';
 import { UtilisateursController } from './utilisateurs.controller.js';
@@ -11,7 +12,7 @@ import { JwtStrategy } from './jwt.strategy.js';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([User]),
+    SequelizeModule.forFeature([User, Ferme]),
     PassportModule,
     ThrottlerModule.forRoot([
       {

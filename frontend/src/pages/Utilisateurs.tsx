@@ -156,6 +156,15 @@ export default function Utilisateurs() {
     }
   };
 
+  // MULTI-FERMES-001 : un admin de ferme ne peut attribuer que employe / comptable.
+  // Le rôle admin courant reste affiché lors d'une édition, mais n'est plus attribuable.
+  const canKeepAdmin = editingId !== null && form.role === 'admin';
+  const roleOptions: Array<{ value: string; label: string }> = [
+    ...(canKeepAdmin ? [{ value: 'admin', label: 'Administrateur' }] : []),
+    { value: 'employe', label: 'Employé' },
+    { value: 'comptable', label: 'Comptable' },
+  ];
+
   if (loading) {
     return <PageLoading fillHeight />;
   }
@@ -202,9 +211,11 @@ export default function Utilisateurs() {
                   </Td>
                   <Td>
                     <HStack spacing={1}>
-                      <Tooltip label="Modifier">
-                        <IconButton aria-label="Modifier" icon={<FiEdit2 />} size={{ base: "sm", md: "xs" }} variant="ghost" color="accent.1" onClick={() => openEdit(u)} />
-                      </Tooltip>
+                      {(u.role !== 'admin' || u.id === user?.id) && (
+                        <Tooltip label="Modifier">
+                          <IconButton aria-label="Modifier" icon={<FiEdit2 />} size={{ base: "sm", md: "xs" }} variant="ghost" color="accent.1" onClick={() => openEdit(u)} />
+                        </Tooltip>
+                      )}
                       {u.role !== 'admin' && (
                         <Tooltip label="Supprimer">
                           <IconButton aria-label="Supprimer" icon={<FiTrash2 />} size={{ base: "sm", md: "xs" }} variant="ghost" color="danger.1" onClick={() => setDeleteTargetId(u.id)} />
@@ -268,18 +279,21 @@ export default function Utilisateurs() {
                     textAlign="left"
                     justifyContent="space-between"
                   >
-                    {form.role === 'admin' ? 'Administrateur' : form.role === 'employe' ? 'Employé' : 'Comptable'}
+                    {ROLE_LABELS[form.role] || form.role}
                   </MenuButton>
                   <MenuList bg="surface.1" borderColor="border.1">
-                    <MenuItem onClick={() => setForm({ ...form, role: 'admin' })} bg="surface.1" _hover={{ bg: 'surface.2' }} color="text.1" fontSize={{ base: "md", md: "sm" }}>
-                      Administrateur
-                    </MenuItem>
-                    <MenuItem onClick={() => setForm({ ...form, role: 'employe' })} bg="surface.1" _hover={{ bg: 'surface.2' }} color="text.1" fontSize={{ base: "md", md: "sm" }}>
-                      Employé
-                    </MenuItem>
-                    <MenuItem onClick={() => setForm({ ...form, role: 'comptable' })} bg="surface.1" _hover={{ bg: 'surface.2' }} color="text.1" fontSize={{ base: "md", md: "sm" }}>
-                      Comptable
-                    </MenuItem>
+                    {roleOptions.map((option) => (
+                      <MenuItem
+                        key={option.value}
+                        onClick={() => setForm({ ...form, role: option.value })}
+                        bg="surface.1"
+                        _hover={{ bg: 'surface.2' }}
+                        color="text.1"
+                        fontSize={{ base: "md", md: "sm" }}
+                      >
+                        {option.label}
+                      </MenuItem>
+                    ))}
                   </MenuList>
                 </Menu>
               </Box>

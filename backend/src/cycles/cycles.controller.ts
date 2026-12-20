@@ -19,6 +19,9 @@ import { CyclesService } from './cycles.service.js';
 import { CreateCycleDto } from './dto/create-cycle.dto.js';
 import { UpdateCycleDto, UpdatePhaseDto } from './dto/update-cycle.dto.js';
 import { CreatePeseeDto } from '../weighings/dto/create-pesee.dto.js';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
+import { requireFermeId } from '../common/ferme-scope.js';
+import { ValidBody } from '../common/valid-body.decorator.js';
 
 @Controller('cycles')
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -26,95 +29,107 @@ export class CyclesController {
   constructor(@Inject(CyclesService) private readonly cyclesService: CyclesService) {}
 
   @Get()
-  findAll(@Query('statut') statut?: string) {
-    return this.cyclesService.findAll(statut);
+  findAll(
+    @Req() req: { user: AuthenticatedUser },
+    @Query('statut') statut?: string,
+  ) {
+    return this.cyclesService.findAll(statut, requireFermeId(req.user));
   }
 
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id')
-  findOne(@Param('id') id: string) {
+  async findOne(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.findOne(id);
   }
 
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/stats')
-  getStats(@Param('id') id: string) {
+  async getStats(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.getStats(id);
   }
 
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/finances')
-  getFinances(@Param('id') id: string) {
+  async getFinances(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.getFinances(id);
   }
 
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/performance')
-  getPerformance(@Param('id') id: string) {
+  async getPerformance(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.getPerformance(id);
   }
 
   @Roles('admin', 'comptable')
   @Post()
-  create(
-    @Body() dto: CreateCycleDto,
-    @Req() req: { user: { id: string } },
-  ) {
-    return this.cyclesService.create({
-      ...dto,
-      created_by: req.user.id,
-    });
+  create(@ValidBody(CreateCycleDto) dto: CreateCycleDto, @Req() req: { user: AuthenticatedUser }) {
+    return this.cyclesService.create(
+      { ...dto, created_by: req.user.id },
+      req.user.id,
+      requireFermeId(req.user),
+    );
   }
 
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Patch(':id')
-  update(
+  async update(
     @Param('id') id: string,
-    @Body() dto: UpdateCycleDto,
-    @Req() req: { user: { id: string } },
+    @ValidBody(UpdateCycleDto) dto: UpdateCycleDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.update(id, dto, req.user.id);
   }
 
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Patch(':id/phase')
-  updatePhase(
+  async updatePhase(
     @Param('id') id: string,
-    @Body() dto: UpdatePhaseDto,
-    @Req() req: { user: { id: string } },
+    @ValidBody(UpdatePhaseDto) dto: UpdatePhaseDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.updatePhase(id, dto.phase, req.user.id);
   }
 
   @Roles('admin')
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/verification-cloture')
-  verifierCloture(@Param('id') id: string) {
+  async verifierCloture(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.verifierCloture(id);
   }
 
   @Roles('admin')
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Post(':id/cloture')
-  cloturer(@Param('id') id: string) {
+  async cloturer(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.cloturer(id);
   }
 
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Get(':id/pesees')
-  getPesees(@Param('id') id: string) {
+  async getPesees(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.getPesees(id);
   }
 
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @Post(':id/pesees')
-  savePesee(
+  async savePesee(
     @Param('id') id: string,
-    @Body() dto: CreatePeseeDto,
+    @ValidBody(CreatePeseeDto) dto: CreatePeseeDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.savePesee(id, dto);
   }
 
@@ -122,10 +137,12 @@ export class CyclesController {
   @ApiParam({ name: 'id', description: 'ID du cycle' })
   @ApiParam({ name: 'semaine', description: 'Numero de semaine' })
   @Delete(':id/pesees/:semaine')
-  deletePesee(
+  async deletePesee(
     @Param('id') id: string,
     @Param('semaine') semaine: string,
+    @Req() req: { user: AuthenticatedUser },
   ) {
+    await this.cyclesService.assertAccess(id, requireFermeId(req.user));
     return this.cyclesService.deletePesee(id, parseInt(semaine, 10));
   }
 }

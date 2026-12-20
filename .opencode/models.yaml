@@ -14,10 +14,10 @@
 # `source` et le `verified_at` servent à tracer d'où vient la valeur.
 
 models:
-  opencode/flint-v1.1-free:
-    context_tokens: 262144
+  opencode/deepseek-v4.1-flash-free:
+    context_tokens: 200000
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
-    verified_at: "2026-12-09"
+    verified_at: "2026-11-23"
   opencode/muse-ember-1.1-free:
     context_tokens: 1048576
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
@@ -26,28 +26,16 @@ models:
     context_tokens: 4194304
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
     verified_at: "2026-12-06"
-  opencode/tinsel-alpha-free:
-    context_tokens: 1048576
+  opencode/flint-v1.1-free:
+    context_tokens: 262144
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
-    verified_at: "2026-12-06"
-  opencode/seaglass-alpha-free:
-    context_tokens: 1048576
-    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
-    verified_at: "2026-12-01"
-  opencode/tidepool-alpha-free:
-    context_tokens: 1048576
-    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
-    verified_at: "2026-11-23"
+    verified_at: "2026-12-09"
   opencode/hy4-flash-free:
     context_tokens: 1048576
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
     verified_at: "2026-11-23"
   opencode/iceman-free:
     context_tokens: 262144
-    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
-    verified_at: "2026-11-23"
-  opencode/deepseek-v4.1-flash-free:
-    context_tokens: 200000
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
     verified_at: "2026-11-23"
   opencode/nemotron-3.5-super-vl-free:
@@ -66,6 +54,10 @@ models:
     context_tokens: 200000
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
     verified_at: "2026-11-23"
+  google/gemini-helium:
+    context_tokens: 1048576
+    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
+    verified_at: "2026-12-19"
   google/gemini-4-neon:
     context_tokens: 1048576
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
@@ -110,6 +102,10 @@ models:
     context_tokens: 65536
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
     verified_at: "2026-12-01"
+  google/gemini-3.1-flash-lite:
+    context_tokens: 1048576
+    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
+    verified_at: "2026-12-19"
   google/gemini-embedding-2:
     context_tokens: 8192
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
@@ -122,6 +118,10 @@ models:
     context_tokens: 1048576
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
     verified_at: "2026-12-01"
+  google/gemini-3.1-flash-tts-preview:
+    context_tokens: 8192
+    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
+    verified_at: "2026-12-19"
   google/gemma-4-26b-a4b-it:
     context_tokens: 262144
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
@@ -162,3 +162,15 @@ models:
     context_tokens: 1048576
     source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
     verified_at: "2026-12-01"
+  google/gemini-embedding-001:
+    context_tokens: 2048
+    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
+    verified_at: "2026-12-19"
+  google/gemini-2.5-flash-preview-tts:
+    context_tokens: 8192
+    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
+    verified_at: "2026-12-19"
+  google/gemini-2.5-pro-preview-tts:
+    context_tokens: 8192
+    source: relevé automatique par Sayrhazi via OpenCode (/config/providers)
+    verified_at: "2026-12-19"

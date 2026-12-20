@@ -16,6 +16,9 @@ import { Roles } from '../auth/roles.decorator.js';
 import { StocksService } from './stocks.service.js';
 import { CreateMouvementDto } from './dto/create-mouvement.dto.js';
 import { TransfertStockDto } from './dto/transfert-stock.dto.js';
+import type { AuthenticatedUser } from '../auth/authenticated-user.js';
+import { requireFermeId } from '../common/ferme-scope.js';
+import { ValidBody } from '../common/valid-body.decorator.js';
 
 @Controller()
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -25,36 +28,39 @@ export class StocksController {
 
   @ApiParam({ name: 'cycleId', description: 'ID du cycle' })
   @Get('cycles/:cycleId/stocks')
-  findByCycle(@Param('cycleId') cycleId: string) {
-    return this.stocksService.findByCycle(cycleId);
+  findByCycle(
+    @Param('cycleId') cycleId: string,
+    @Req() req: { user: AuthenticatedUser },
+  ) {
+    return this.stocksService.findByCycle(cycleId, requireFermeId(req.user));
   }
 
   @Post('stocks')
   create(
-    @Body() dto: CreateMouvementDto,
-    @Req() req: { user: { id: string } },
+    @ValidBody(CreateMouvementDto) dto: CreateMouvementDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
-    return this.stocksService.create(dto, req.user.id);
+    return this.stocksService.create(dto, req.user.id, requireFermeId(req.user));
   }
 
   @Post('stocks/transfert')
   transfert(
-    @Body() dto: TransfertStockDto,
-    @Req() req: { user: { id: string } },
+    @ValidBody(TransfertStockDto) dto: TransfertStockDto,
+    @Req() req: { user: AuthenticatedUser },
   ) {
-    return this.stocksService.transfert(dto, req.user.id);
+    return this.stocksService.transfert(dto, req.user.id, requireFermeId(req.user));
   }
 
   @ApiParam({ name: 'id', description: 'ID du stock' })
   @Get('stocks/:id')
-  findOne(@Param('id') id: string) {
-    return this.stocksService.findOne(id);
+  findOne(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.stocksService.findOne(id, requireFermeId(req.user));
   }
 
   @Roles('admin', 'comptable')
   @ApiParam({ name: 'id', description: 'ID du stock' })
   @Delete('stocks/:id')
-  remove(@Param('id') id: string) {
-    return this.stocksService.remove(id);
+  remove(@Param('id') id: string, @Req() req: { user: AuthenticatedUser }) {
+    return this.stocksService.remove(id, requireFermeId(req.user));
   }
 }

@@ -7,6 +7,7 @@ import { Cycle } from '../cycles/cycle.entity.js';
 import { User } from '../auth/user.entity.js';
 import { CreateMouvementDto } from './dto/create-mouvement.dto.js';
 import { TransfertStockDto } from './dto/transfert-stock.dto.js';
+import { assertFermeOwned } from '../common/ferme-scope.js';
 
 const SOUS_TYPES_VALIDES: Record<string, string[]> = {
   aliment: ['demarrage', 'croissance', 'finition', 'ponte'],
@@ -24,7 +25,15 @@ export class StocksService {
     private readonly cycleModel: typeof Cycle,
   ) {}
 
-  async findByCycle(cycleId: string) {
+  private async assertCycleInFerme(cycleId: string, fermeId: string): Promise<Cycle> {
+    const cycle = await this.cycleModel.findByPk(cycleId, {
+      attributes: ['id', 'ferme_id', 'numero_cycle'],
+    });
+    return assertFermeOwned(cycle, fermeId, 'Cycle', cycleId);
+  }
+
+  async findByCycle(cycleId: string, fermeId: string) {
+    await this.assertCycleInFerme(cycleId, fermeId);
     return this.mouvementModel.findAll({
       where: { cycle_id: cycleId },
       include: [
@@ -38,7 +47,7 @@ export class StocksService {
     });
   }
 
-  async findOne(id: string) {
+  async findOne(id: string, fermeId: string) {
     const mouvement = await this.mouvementModel.findByPk(id, {
       include: [
         {
@@ -51,6 +60,7 @@ export class StocksService {
     if (!mouvement) {
       throw new NotFoundException(`Mouvement de stock #${id} non trouvé`);
     }
+    await this.assertCycleInFerme(mouvement.cycle_id, fermeId);
     return mouvement;
   }
 
@@ -69,7 +79,8 @@ export class StocksService {
     return Number(entrees) - Number(sorties);
   }
 
-  async create(dto: CreateMouvementDto, userId?: string) {
+  async create(dto: CreateMouvementDto, userId: string, fermeId: string) {
+    await this.assertCycleInFerme(dto.cycle_id, fermeId);
     const VALID_TYPES = ['aliment', 'vaccin', 'litiere'];
     const VALID_SENS = ['entree', 'sortie'];
 
@@ -124,30 +135,29 @@ export class StocksService {
     });
   }
 
-  async remove(id: string) {
+  async remove(id: string, fermeId: string) {
     const mouvement = await this.mouvementModel.findByPk(id);
     if (!mouvement) {
       throw new NotFoundException(`Mouvement de stock #${id} non trouvé`);
     }
+    await this.assertCycleInFerme(mouvement.cycle_id, fermeId);
     await mouvement.destroy();
     return { message: 'Mouvement de stock supprimé' };
   }
 
-  async transfert(dto: TransfertStockDto, userId?: string) {
+  async transfert(dto: TransfertStockDto, userId: string, fermeId: string) {
     if (dto.source_cycle_id === dto.cible_cycle_id) {
       throw new BadRequestException(
         'Le cycle source et le cycle cible doivent être différents',
       );
     }
     const [source, cible] = await Promise.all([
-      this.cycleModel.findByPk(dto.source_cycle_id),
-      this.cycleModel.findByPk(dto.cible_cycle_id),
+      this.assertCycleInFerme(dto.source_cycle_id, fermeId),
+      this.assertCycleInFerme(dto.cible_cycle_id, fermeId),
     ]);
-    if (!source) throw new NotFoundException('Cycle source introuvable');
-    if (!cible) throw new NotFoundException('Cycle cible introuvable');
 
     if (dto.type_stock === 'vaccin') {
-      return this.transfertVaccin(dto, cible, userId);
+      return this.transfertVaccin(dto, cible, userId, fermeId);
     }
     return this.transfertParMouvements(dto, source, cible, userId);
   }
@@ -155,7 +165,8 @@ export class StocksService {
   private async transfertVaccin(
     dto: TransfertStockDto,
     cible: Cycle,
-    _userId?: string,
+    _userId: string,
+    fermeId: string,
   ) {
     if (!dto.produit_id) {
       throw new BadRequestException(
@@ -164,6 +175,9 @@ export class StocksService {
     }
     const produit = await this.produitModel.findByPk(dto.produit_id);
     if (!produit) {
+      throw new NotFoundException('Produit vétérinaire introuvable');
+    }
+    if (produit.ferme_id && produit.ferme_id !== fermeId) {
       throw new NotFoundException('Produit vétérinaire introuvable');
     }
     if (produit.cycle_id !== dto.source_cycle_id) {
