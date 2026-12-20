@@ -1,105 +1,103 @@
 task_id: MULTI-FERMES-001
 agent: reviewer
 status: VALIDÉ AVEC RÉSERVES
-completed_at: "2026-12-18T04:34:30+00:00"
-summary: Reprise R-MULTI-FERMES-001-1 revue : l'isolation inter-fermes est désormais appliquée dans les modules métier et prouvée par 96 contrôles A/B rejoués par la review, les typechecks et le versioning passent, avec des réserves HAUTE sur deux chemins de mise à jour acceptant une référence d'une autre ferme, les dépendances npm et la validation DTO au runtime tsx.
+completed_at: "2026-12-20T11:32:00+00:00"
+summary: État courant R-2 à R-7 revu : isolation inter-fermes prouvée par le rejeu de 134 contrôles A/B, audits backend et frontend à 0, typechecks, lint et build au vert, sans CRITIQUE ni HAUTE restant dans le code ; réserves sur le run CI GitHub non confirmé, la connexion lawibrahim@avipoul.com différée par le propriétaire, la cause racine du ValidationPipe et des points FAIBLE.
 
 # Rapport de review qualité - AVIPOUL
 
 - Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
-- Tâche examinée : MULTI-FERMES-001 - Multi-fermes, hiérarchie superadmin/admin/employé et panneau `/superadmin`, reprise `R-MULTI-FERMES-001-1`
+- Tâche examinée : MULTI-FERMES-001 - Multi-fermes, hiérarchie superadmin/admin/employé et panneau `/superadmin`, état courant après les reprises `R-2` à `R-7`
 - Version examinée : version applicative `2.3.0` (`CHANGELOG.md`, contrôlée par `node bump_version.js --check`)
 - Scope : `fullstack` (`agents_required: [build-front, build-back]`, contrôles requis `review`, `security`, `visual_qa`, `integrated`)
-- Rapport d'implémentation : `.opencode/resume/fullstack.txt` - section frontend d'Ali (`stage_status: TERMINÉ`) et section backend de Bamse (`stage_status: TERMINÉ`, reprise datée 2026-12-17T20:06:32+00:00). Les deux sections sont terminées, condition nécessaire à cette review.
-- Consigne de reprise : `.opencode/resume/plan.txt`, section « Reprise `R-MULTI-FERMES-001-1` - vérification architecte » du 2026-12-17T19:27:16+00:00 (Lawibrahim), complétée par l'en-tête `next_agents: [reviewer]` et `controls_to_replay`.
-- Note de traçabilité : `.opencode/resume/backend.txt` contient toujours le rapport TEST-SEED-001 (2026-12-07) et ne couvre pas MULTI-FERMES-001 ; la source réelle du travail examiné est la section backend de `fullstack.txt`.
+- Rapport d'implémentation : `.opencode/resume/fullstack.txt` - section frontend d'Ali (`stage_status: TERMINÉ`, reprises R-4 et R-5) et section backend de Bamse (`stage_status: TERMINÉ`, reprise R-7 datée 2026-12-20T10:46:09+00:00). Les deux sections sont terminées, condition nécessaire à cette review.
+- Consigne de revue : `.opencode/resume/plan.txt`, section « Reprise `R-MULTI-FERMES-001-7` - échecs CI après merge » du 2026-12-20T10:36:00+00:00, avec `next_agents: [reviewer]` et `controls_to_replay: [review, security, visual_qa, integrated]`.
+- Contrôles déjà rendus, repris comme acquis : Hifadhui (`security`) `VALIDÉ AVEC RÉSERVES` le 2026-12-20T10:55:23+00:00 ; Zawadi (`visual_qa`) `VALIDÉ AVEC RÉSERVES` le 2026-12-20T11:05:19+00:00. La présente review qualité ne remplace ni l'audit de sécurité ni la QA visuelle et ne rend pas leurs verdicts.
+- Note de traçabilité : `.opencode/resume/backend.txt` contient toujours le rapport TEST-SEED-001 (2026-12-07) ; la source réelle du travail examiné est `fullstack.txt`.
 - Auteur : Hadji (agent `reviewer`)
-- Date : 2026-12-18T04:34:30+00:00
-- Ancien rapport : ma review MULTI-FERMES-001 du 2026-12-17T19:08:34+00:00 (`CORRECTIONS NÉCESSAIRES`, première passe), intégralement archivée dans `.opencode/history/review-log.md` avant remplacement.
-- Portée : qualité de la reprise après la vérification architecte, cohérence avec le plan, régressions et contrôles. Aucun code source, script, migration, donnée, commit, push ou tag modifié par cette review. Le verdict de sécurité reste celui de Hifadhui ; les points d'isolation ci-dessous doivent lui être transmis.
+- Date : 2026-12-20T11:32:00+00:00
+- Ancien rapport : ma review MULTI-FERMES-001 du 2026-12-18T04:34:30+00:00 (`VALIDÉ AVEC RÉSERVES`, reprise R-1), intégralement archivée dans `.opencode/history/review-log.md` avant remplacement.
+- Portée : qualité de l'état courant livré par Ali et Bamse sur R-2 à R-7, cohérence avec le plan, régressions et contrôles. Aucun code source, script, migration, donnée, commit, push ou tag modifié par cette review.
 
 ## Nature du travail examiné
 
-La reprise répond aux findings de la vérification architecte du 19:27 et à ma première review : isolation inter-fermes dans les modules métier, migration appliquée à `avipoul`, contrainte de rôle validée, contrôles d'intégration rejouables, `JWT_SECRET` validé au démarrage et reproduction précise du problème `ValidationPipe`. Bamse a livré `backend/src/common/ferme-scope.ts` (`requireFermeId`, `assertFermeOwned`), un script rejouable `backend/scripts/verify-multi-fermes.ts` (`verify:multi-fermes`), une migration complétée (unicité du numéro de cycle et du paramétrage actif par ferme, `VALIDATE CONSTRAINT`) et des filtres de ferme dans l'ensemble des modules métier.
+Depuis ma review de R-1 (`CORRECTIONS NÉCESSAIRES` puis `VALIDÉ AVEC RÉSERVES` après reprise), les lots suivants ont été livrés : R-2 (corrections de sécurité - allowlists de mise à jour, vérification des FK, `ValidBody`, ferme active, contrainte stricte, `NOT NULL` sur les tables racine), R-3 (validation du stock vétérinaire et verrou transactionnel), R-4 (contrat `GET /auth/profil` avec ferme, validation de `quantite_utilisee`, page `/inscription` et espace compte côté frontend), R-5 (prénom obligatoire à l'inscription, états de chargement et toast), R-6 (contrôle `integrated` confié à Zawadi) et R-7 (échecs CI après merge : import `requireEnv` dupliqué supprimé, résolution `semver >= 7.8.6`). La review porte sur l'état courant, pas sur chacun des verdicts intermédiaires déjà consignés.
 
 ## Vérifications réalisées
 
-Exécutions et inspections de la review, le 2026-12-18 :
+Exécutions et inspections de la review, le 2026-12-20 :
 
-- `yarn --cwd backend typecheck` : code `0`. `yarn --cwd backend typecheck:scripts` : code `0` (rejoués après la reprise).
-- `yarn --cwd backend verify:multi-fermes` : **96 contrôles OK, 0 échec, nettoyage des fermes de vérification vérifié** (rejoué par la review sur la base de développement, script qui refuse la production et toute base dont le nom ne contient pas `dev`/`test`). Couvre : inscriptions A et B, numérotation de cycle redémarrant à 1 par ferme, créations ventes/stocks/santé/vaccinations/pesées/finances/risques/produits/paramétrages/remises/conflits/jobs/alertes dans A, puis refus de B sur lecture, modification, suppression, transfert, exports, recherche, notifications, rapports, synchronisation et support.
-- `yarn --cwd frontend typecheck`, `yarn --cwd frontend lint` (0 erreur, 7 avertissements `react-refresh` préexistants) et `yarn --cwd frontend build` : au vert, rejoués dans cette session avant la reprise ; aucun fichier frontend n'a été modifié depuis (horodatages des sources), donc ces résultats restent valables.
-- `node bump_version.js --check` : code `0`, `Version courante : 2.3.0`, cinq cibles `INCHANGE`. `git diff --check` : code `0` (avertissements CRLF/LF préexistants uniquement).
-- Inspection du code backend : `common/ferme-scope.ts`, `scripts/verify-multi-fermes.ts`, `migrations/2026-12-17_multi_fermes.sql`, `cycles.service.ts`, `cycles.controller.ts`, `cycle.entity.ts`, `clients.service.ts/controller.ts`, `ventes.service.ts/controller.ts`, `stocks.service.ts/controller.ts`, `produits-veterinaires.service.ts/controller.ts`, `sante.service.ts/controller.ts`, `vaccinations.service.ts/controller.ts`, `finances.service.ts/controller.ts`, `alertes.service.ts/controller.ts`, `risques.service.ts/controller.ts`, `parametrages.service.ts/controller.ts`, `remises.service.ts/controller.ts`, `validations.service.ts/controller.ts`, `weighings.service.ts/controller.ts`, `recherche.service.ts/controller.ts`, `rapports.controller.ts`, `export.controller.ts`, `notifications.service.ts`, `sync.service.ts`, `conflits.service.ts`, `common/jobs/verifications.job.ts`, `auth/jwt.strategy.ts`.
-- Non rejoués par la review, repris du rapport et présentés comme tels : application de la migration et du seed à `avipoul`, connexion réelle de `superadmin@avipoul.com` sur `avipoul`, `yarn audit` backend et frontend, observation navigateur. La review n'a pas ouvert la base `avipoul` et ne rend pas de verdict sur son état.
+- `yarn --cwd backend typecheck` : code `0`. `yarn --cwd backend typecheck:scripts` : code `0`.
+- `yarn --cwd backend verify:multi-fermes` : **134 contrôles OK, 0 échec, nettoyage des fermes de vérification vérifié** (script rejoué par la review sur la base de développement ; il refuse la production et toute base dont le nom ne contient pas `dev`/`test`). Couvre notamment : inscriptions A et B, email déjà utilisé 409, prénom absent ou vide 400, numérotation de cycle redémarrant à 1 par ferme, profil avec ferme nommée, refus de B sur lecture/écriture/suppression/transfert de tous les modules, injections de FK refusées (vente A avec client B, vente A vers cycle B, vaccination A vers cycle ou produit B, produit A vers cycle B, dépense A vers cycle B, stock/mortalité/pesée A dans cycle B), `ferme_id` injecté refusé en création et mise à jour, `created_by` falsifié ignoré, validation des corps (`400` sur email invalide, mot de passe court, champ inconnu, client sans nom), stock vétérinaire (`0`, `-1`, `"abc"`, au-delà du stock refusés ; concurrence : un seul succès), synchronisation d'appareil, refus employé de `/utilisateurs` et `/superadmin`, support par ferme sans secret et journalisé. Le `profile` admin A et le `profile` superadmin sans ferme sont vérifiés.
+- `yarn --cwd frontend typecheck` : code `0`. `yarn --cwd frontend lint` : code `0`, 0 erreur et 7 avertissements `react-refresh/only-export-components` préexistants. `yarn --cwd frontend build` : code `0`, aucune alerte de chunk (plus gros chunk `vendor-charts` 380,77 kB, `index` 308,04 kB).
+- `yarn --cwd backend audit --groups dependencies` : **0 vulnérabilité** (235 paquets audités). `yarn --cwd frontend audit --groups dependencies` : **0 vulnérabilité** (211 paquets audités). `HAUTE-S2` est donc résorbée.
+- `node bump_version.js --check` : code `0`, `Version courante : 2.3.0`, cinq cibles `INCHANGE`.
+- `git diff --check` : code `0` (avertissements CRLF/LF de normalisation seulement).
+- Inspection du code : `backend/src/common/valid-body.decorator.ts`, `common/ferme-scope.ts`, `migrations/2026-12-17_multi_fermes.sql`, `auth/jwt.strategy.ts`, `auth/auth.service.ts`, `auth/dto/register.dto.ts`, `auth/dto/register-ferme-admin.dto.ts`, `scripts/verify-multi-fermes.ts`, `stocks/produits-veterinaires.service.ts`, les méthodes `update` de `cycles`, `ventes`, `vaccinations`, `parametrages`, `clients`, `risques`, `produits-veterinaires`, `finances`, et les contrôleurs correspondants.
+- Non rejoués par la review, repris du plan ou des rapports : run GitHub Actions `50612667484` (Security Scan `3/3` non confirmé), audit de sécurité de Hifadhui, QA visuelle de Zawadi, connexions réelles sur la base `avipoul`. Aucune requête à la base `avipoul` n'a été faite par la review.
 
 ## Problèmes
 
 ### CRITIQUE
 
-- Aucun `CRITIQUE` restant vérifié sur les chemins couverts : l'isolation inter-fermes précédemment manquante est désormais appliquée (helper `ferme-scope.ts:9-30`, filtres et vérifications de parent dans les modules) et prouvée par les 96 contrôles rejoués. Les trous résiduels constatés sont classés en HAUTE-1 ci-dessous et doivent être audités par Hifadhui.
+- Aucun `CRITIQUE` restant vérifié. L'isolation inter-fermes est prouvée sur les chemins testés par les 134 contrôles rejoués, y compris les injections de FK qui étaient ma HAUTE-1 de la review précédente.
 
 ### HAUTE
 
-1. Deux chemins de mise à jour acceptent encore une référence appartenant à une autre ferme.
-   - Preuve : `VentesService.update` vérifie le cycle de la vente et un éventuel nouveau `cycle_id`, mais pas un `client_id` fourni dans le DTO, puis applique `vente.update({ ...dto, ... })` (`backend/src/ventes/ventes.service.ts:219-246`) ; `VaccinationsService.update` vérifie l'appartenance de la vaccination et du produit seulement lors d'une réalisation, mais pas un `cycle_id` fourni, puis applique `vaccination.update({ ...dto, ... })` (`backend/src/sante/vaccinations.service.ts:112-130`).
-   - Impact : un compte de la ferme A connaissant l'UUID d'un client ou d'un cycle de la ferme B peut rattacher sa ligne à la donnée de B ; la lecture inclut ensuite le client ou le cycle de B (fuite de données inter-fermes) et les données se retrouvent déplacées ou incohérentes. La précondition (connaître un UUID étranger) limite l'exploitabilité sans l'annuler.
-   - Correction recommandée : vérifier l'appartenance de toute référence acceptée en mise à jour (`client_id`, `cycle_id`, `produit_id`, etc.), puis étendre `verify-multi-fermes.ts` avec ces cas (A tente d'attacher une donnée de B à sa ligne et inversement). Le reste du cloisonnement n'est pas remis en cause.
-
-2. Dépendances npm non résorbées (préexistant, déjà signalé par l'architecte).
-   - Preuve : `yarn --cwd backend audit --groups dependencies` : 9 vulnérabilités (2 hautes, 7 modérées) ; audit frontend rapporté par la vérification architecte : 8 vulnérabilités (4 hautes, 4 modérées). Aucune dépendance ajoutée ni modifiée par ce lot ; non rejoué par la review.
-   - Impact : `audit-dependencies` et `integrated` ne peuvent pas être verts. Correction recommandée : tâche `MONTEE-DEPENDANCES` testée paquet par paquet, ou acceptation explicite du propriétaire avant `integrated` ; ne pas désactiver l'audit.
-
-3. DTO `class-validator` non appliqués au runtime `tsx` (préexistant, désormais précisément reproduit).
-   - Preuve : `fullstack.txt` (reprise, « Contrôle ValidationPipe - reproduit précisément ») : `Reflect.getMetadata('design:paramtypes', ...)` vaut `undefined` sous `tsx` ; `POST /auth/connexion` avec un email invalide répond 401 (service) au lieu d'un 400 de validation. Les DTO sont corrects en test direct, c'est le runtime qui n'applique pas le pipe.
-   - Impact : validation d'entrée de surface incomplète sur toutes les routes ; les endpoints sensibles du lot revalident explicitement côté service, mais le problème reste global. Correction recommandée : tâche dédiée (build `tsc` ou validation explicite systématique) et rejeu des contrôles.
+- Aucun `HAUTE` restant vérifié dans le code : `HAUTE-S2` (dépendances) est résorbée par les audits à `0` rejoués, `HAUTE-S3` (validation DTO) est mitigée par `ValidBody` sur les 34 endpoints à corps DTO (voir MOYENNE-3), et l'import dupliqué de R-7 est corrigé (typecheck backend au vert).
 
 ### MOYENNE
 
-4. `fermes.actif` sans effet applicatif.
-   - Preuve : `fermes/ferme.entity.ts:26-27` et `superadmin.service.ts:103` comptent l'état, mais aucun contrôle dans `AuthService.login`/`JwtStrategy` et aucun endpoint de gestion. Une ferme désactivée continue d'accéder à l'application.
-   - Correction recommandée : refuser la connexion et les tokens si la ferme est inactive, prévoir l'action superadmin, ou consigner l'acceptation.
-
-5. Connexion `lawibrahim@avipoul.com` non prouvée et état de `avipoul` non vérifiable par la review.
-   - Preuve : la reprise indique que le compte n'existe pas dans `avipoul` (base vide) ; la migration, le seed et la connexion superadmin sur `avipoul` sont rapportés par Bamse mais la review n'a pas ouvert cette base. Le critère d'acceptation 7 du plan (rattachement par script, `--dry-run` puis réel) n'est donc pas encore satisfait sur `avipoul`.
-   - Correction recommandée : créer le compte par inscription ou script puis prouver les deux connexions réelles, contrôle `integrated` ; documenter la décision de déploiement.
+1. Run CI GitHub non confirmé et corrections non poussées.
+   - Preuve : la consigne R-7 indique que le run `50612667484` était `Security Scan 1/3` ; Zawadi réserve `3/3` non confirmé car les corrections ne sont pas poussées, et `git status` montre encore `backend/src/auth/jwt.strategy.ts`, `backend/package.json` et `backend/yarn.lock` modifiés non validés. La review ne peut pas exécuter GitHub Actions.
+   - Impact : `integrated` reste `KO` jusqu'au prochain run complet, même si tous les contrôles locaux sont au vert.
+   - Correction recommandée : pousser les corrections (autorisation propriétaire), confirmer le run `3/3`, puis clôturer `integrated`.
+2. Connexion `lawibrahim@avipoul.com` non prouvée.
+   - Preuve : le compte n'existe pas dans `avipoul` (base vide) ; décision propriétaire du 2026-12-19 de la reporter au futur parcours d'inscription (rapports R-4/R-7). Aucun identifiant n'est fourni.
+   - Impact : le critère d'acceptation 7 du plan (rattachement et connexion réels) n'est pas satisfait ; c'est une décision assumée du propriétaire, pas un défaut de code.
+   - Correction recommandée : créer le compte par `/inscription` ou `link:ferme-admin`, prouver la connexion, ou consigner formellement la clôture du critère.
+3. Cause racine du `ValidationPipe` toujours présente.
+   - Preuve : sous `tsx`, esbuild n'émet pas `design:paramtypes` (`Reflect.getMetadata(...)` vaut `undefined`, consigné en R-7) ; le pipe global de `main.ts` reste donc inopérant. La mitigation est `ValidBody` (`common/valid-body.decorator.ts:33-85`), utilisé sur les 34 endpoints à corps DTO vérifiés par recherche exhaustive `@Body(` / `@ValidBody(`.
+   - Impact : aucun endpoint actuel n'est découvert, mais tout futur `@Body()` de DTO sans `ValidBody` serait silencieusement non validé.
+   - Correction recommandée : tâche dédiée (build `tsc` pour le runtime, ou convention `ValidBody` obligatoire avec garde-fou automatisé) et suppression du pipe global trompeur si inopérant.
 
 ### FAIBLE
 
-6. Support : libellé de section désynchronisé du résultat affiché. `frontend/src/pages/superadmin/Support.tsx:65-66` dérive `sectionLabel` de l'état courant, utilisé pour le succès (`:267-268`) et la visionneuse (`:272`), alors que `result.response.section` porte la section consultée ; changer le sélecteur après succès affiche des données sous un autre libellé. Correction : dériver de la réponse.
-7. Page Admins : une requête HTTP par ferme (`frontend/src/pages/superadmin/Admins.tsx:42-59`) ; latence linéaire au nombre de fermes. Correction : endpoint agrégé paginé ou acceptation documentée.
-8. Utilisateurs : bascule d'activité et bouton Modifier affichés pour un autre admin alors que le backend répond 403 (`frontend/src/pages/Utilisateurs.tsx:210-221` contre `backend/src/auth/auth.service.ts:384-388`). Correction : masquer ou désactiver ces actions.
-9. Journal support tronqué à 200 entrées sans indication (`backend/src/superadmin/superadmin.service.ts:185-189`), alors que l'écran pagine localement. Correction : pagination serveur ou mention explicite.
-10. Corps JSON `null` sur `support-access` : `dto.section` est lu sans garde (`superadmin.service.ts:159-165`), ce qui produit un 500 au lieu d'un 400. Correction : `if (!dto || !isSupportSection(dto.section))`.
-11. Vue d'ensemble : l'infobulle « Tous rôles de ferme » accompagne des comptes actifs/inactifs qui incluent le superadmin (`superadmin.service.ts:104-106`, `Overview.tsx:105` et `:112`). Correction : libellé exact ou filtre par rôle de ferme.
-12. Documentation et traçabilité obsolètes : `backend.txt` contient TEST-SEED-001 ; `auth/dto/register.dto.ts:3-8` décrit encore un rôle forcé `employe` ; `seed/agent_user.seed.ts:11` cite `seedAdmin()` supprimé ; la limite ancienne de `fullstack.txt` (« avipoul n'a pas reçu la migration ») est contredite par la reprise du même fichier, qui doit faire foi.
-13. Duplication de `assertCycleInFerme` dans de nombreux services (ventes, finances, santé, stocks, vaccinations, produits, pesées, validations) : factorisation possible dans `ferme-scope.ts` pour éviter les divergences futures.
+4. Journal support : la pagination serveur existe (`superadmin.controller.ts:55-60`, `limit`/`offset` bornés à 200), mais l'interface ne la câble pas : `frontend/src/services/superadmin.service.ts:96-97` appelle `getSupportAudit()` sans paramètres et `JournalSupport.tsx:34-68` pagine localement. Seules les 200 entrées les plus récentes sont donc visibles. Correction : transmettre `limit`/`offset` depuis la page.
+5. Vue d'ensemble : l'infobulle « Tous rôles de ferme » accompagne des comptes actifs/inactifs qui incluent le superadmin (`superadmin.service.ts:104-106`, `Overview.tsx:105`). Correction : libellé exact ou filtre par rôle de ferme.
+6. Avertissements connus : 7 `react-refresh/only-export-components` (Fast Refresh en développement) et Yarn « No license field » (choix du propriétaire, aucune licence inventée). Rejoués au lint.
+7. Duplication de `assertCycleInFerme` dans de nombreux services (ventes, finances, santé, stocks, vaccinations, produits, pesées, validations) : factorisation possible dans `ferme-scope.ts` pour éviter les divergences futures.
+8. Page Admins : une requête par ferme (`Admins.tsx:42-59`) ; décision architecte de ne pas ajouter d'endpoint agrégé. Coût linéaire au nombre de fermes, accepté mais à surveiller.
+9. Documentation : `backend.txt` contient TEST-SEED-001 et non MULTI-FERMES-001 ; les sections anciennes de `fullstack.txt` (ex. « avipoul n'a pas reçu la migration ») sont contredites par les reprises suivantes, qui font foi. Mise à jour recommandée.
 
 ## Points conformes
 
-- Isolation : chaque contrôleur métier transmet l'utilisateur authentifié ; le superadmin et les comptes sans ferme sont refusés par `requireFermeId` ; un ID étranger répond 404 sans révéler l'existence (`assertFermeOwned`) ; les enfants de cycle vérifient le cycle parent ; les exports, la recherche, les rapports, les notifications, le support et les jobs filtrent par ferme.
-- Multi-fermes en base : numéro de cycle unique par ferme (index partiel `cycles_ferme_numero_uq`), un seul paramétrage actif par ferme (`parametrages_ferme_actif_uq`), contrainte `users_ferme_role_check` validée, contrainte de rôle élargie à `superadmin` ; la numérotation et le contrôle « cycle en cours » sont désormais par ferme (`cycles.service.ts:131-147`).
-- Rôles : `JwtStrategy` recharge l'utilisateur en base, vérifie `actif`, la révocation, un rôle connu et la cohérence ferme/rôle ; `requireEnv('JWT_SECRET')` remplace la lecture directe ; `/superadmin` réservé à `superadmin`, `/utilisateurs` à `admin` de ferme.
-- Support : motif et section contrôlés, journal écrit à chaque consultation, champs sensibles jamais renvoyés, données filtrées par ferme.
-- Inscription ferme + admin transactionnelle, sans `role` ni `ferme_id` choisis par le client ; superadmin créé uniquement par le seed.
-- Qualité/versioning : typechecks backend et scripts rejoués après la reprise, frontend au vert (inchangé depuis), `bump_version.js --check` à `2.3.0`, `git diff --check` propre ; aucun commit, push, tag ou release.
+- Isolation multi-fermes : helper `ferme-scope.ts` (`requireFermeId` refuse superadmin et compte sans ferme, `assertFermeOwned` répond 404 sans révéler l'existence) ; tous les modules métier filtrent par ferme ou par cycle parent ; les enfants de cycle (`ventes`, `mortalites`, `mouvements_stock`, `depenses`, `vaccinations`, `pesees_hebdomadaires`) vérifient le parent ; rapports, exports, recherche, notifications, validations, support et jobs sont cloisonnés. Prouvé par 134 contrôles rejoués.
+- Modèle : `numero_cycle` unique par ferme (index partiel), un seul paramétrage actif par ferme, `ferme_id NOT NULL` sur les tables racine métier après reprise, contrainte de rôle stricte `(superadmin ET ferme NULL) OU (autre rôle ET ferme NOT NULL)` validée (`migrations/2026-12-17_multi_fermes.sql:106-150`).
+- Rôles et session : `JwtStrategy` recharge l'utilisateur en base, vérifie `actif`, la révocation, le rôle connu, la cohérence ferme/rôle et l'activité de la ferme ; `secretOrKey: requireEnv('JWT_SECRET')` (un seul import). `AuthService.login` applique les mêmes contrôles ; le superadmin sans ferme reste exempt.
+- Écritures : allowlists explicites champ par champ pour toutes les mises à jour inspectées, sans spread de DTO vers la base ; `ferme_id`, `id`, `created_by`, `updated_by` jamais écrits depuis le client ; toute FK reçue (client, cycle, produit) vérifiée par appartenance.
+- Validation : `ValidBody` applique `class-validator` avec `whitelist`, `forbidNonWhitelisted` et `skipMissingProperties` en mise à jour partielle, sans dépendre des métadonnées ; 34 endpoints couverts, aucun `@Body()` de DTO restant sans validation.
+- Stock vétérinaire : quantité finie strictement positive, borne serveur, refus au-delà du stock, déduction atomique en transaction avec verrou `FOR UPDATE` ; concurrence prouvée par le script.
+- Inscription et profil : ferme + admin en transaction, `role`/`ferme_id` jamais pris du client, prénom obligatoire validé côté service, `GET /auth/profil` renvoie la ferme nommée (ou `null` pour le superadmin) sans champ sensible.
+- Frontend : page `/inscription`, redirections par rôle, profil avec ferme, actions admin restreintes, libellé support dérivé de la réponse, a11y de connexion, superadmin sans hydratation ni heartbeat métier ; typecheck, lint 0 erreur et build rejoués.
+- CI/dépendances : audits backend et frontend à `0`, résolution `semver >= 7.8.6` présente, version `2.3.0` alignée, `git diff --check` propre.
 
 ## Recommandations
 
-1. Corriger HAUTE-1 (références étrangères en mise à jour) puis étendre `verify-multi-fermes.ts` avec ces cas ; c'est le seul trou d'isolation concret restant constaté.
-2. Traiter HAUTE-2 par la tâche `MONTEE-DEPENDANCES` ou une acceptation explicite du propriétaire avant `integrated` ; traiter HAUTE-3 (ValidationPipe) dans une tâche dédiée.
-3. Transmettre à Hifadhui l'ensemble des points d'isolation (HAUTE-1, MOYENNE-4) pour l'audit `security` ; ne pas considérer cette review comme un verdict de sécurité.
-4. Faire réaliser par Zawadi la QA visuelle réelle (`visual_qa`) après intégration sur `/superadmin`, `/utilisateurs` et `/dashboard`, puis le contrôle `integrated`.
-5. Consigner par Lawibrahim la décision sur `avipoul` : compte `lawibrahim@avipoul.com` à créer, connexions à prouver, dépendances à accepter ou corriger.
+1. Pousser les corrections R-7 puis confirmer le run GitHub `Security Scan 3/3` avant de clôturer `integrated` ; ne pas déclarer `integrated` OK sans ce run.
+2. Trancher `lawibrahim@avipoul.com` : création via `/inscription` ou script, preuve de connexion, ou clôture formelle du critère par le propriétaire.
+3. Traiter la cause racine du `ValidationPipe` (build `tsc` ou convention `ValidBody` garde-fou) pour que tout futur endpoint reste validé.
+4. Câbler la pagination serveur du journal support, corriger l'infobulle de la vue d'ensemble et factoriser `assertCycleInFerme` (FAIBLE).
+5. Laisser Hifadhui et Zawadi rejouer leurs contrôles sur l'état poussé ; leurs verdicts actuels (`VALIDÉ AVEC RÉSERVES`) restent repris comme acquis, pas remplacés.
 
 ## Limites de la review
 
-- Aucun accès à `avipoul` : la migration, le seed et les connexions réelles qui y sont rapportés ne sont pas vérifiés par la review. Les contrôles rejoués portent sur la base de développement via le script du projet.
-- `verify:multi-fermes` couvre les opérations listées dans son script, pas tous les champs de tous les DTO de mise à jour : HAUTE-1 illustre cette limite.
-- Audits de dépendances non rejoués ; 7 avertissements `react-refresh`, « No license field » et observations navigateur repris des rapports, pas réexécutés ici.
-- Aucune suite de tests automatisés framework déclarée : le script de vérification multi-fermes est le seul harnais rejouable livré.
-- Les contrôles `security`, `visual_qa` et `integrated` restent à réaliser ; cette review ne vaut pas leur clôture.
+- Run CI GitHub non exécutable localement ; `integrated` et le verdict final du pipeline restent hors de ma portée.
+- Aucun accès à la base `avipoul` : les migrations, seeds et connexions qui y sont rapportés ne sont pas vérifiés ici ; les contrôles locaux utilisent la base de développement via `verify:multi-fermes`.
+- `verify:multi-fermes` couvre les opérations listées dans son script, pas exhaustivement tous les champs de tous les DTO ; les allowlists et vérifications de FK ont été inspectées en complément.
+- Audit de sécurité et QA visuelle non refaits : verdicts de Hifadhui et Zawadi repris des rapports ; aucune observation navigateur par cette review.
+- Le pipeline `tsx` n'émettant pas les métadonnées de décorateurs, certaines vérifications de type restent limitées par ce runtime ; `yarn --cwd backend typecheck` compense par `tsc --noEmit`.
 
 ## Verdict
 
-VALIDÉ AVEC RÉSERVES : la reprise corrige le blocage principal - l'isolation inter-fermes est implémentée dans les modules métier et prouvée par 96 contrôles A/B que j'ai rejoués moi-même (numérotation de cycle par ferme, refus de B sur lecture/écriture/suppression/transfert/exports/recherche/rapports/sync/support, nettoyage vérifié) - et les typechecks backend/scripts, le frontend inchangé, `bump_version.js --check` et `git diff --check` passent. Les réserves portent sur HAUTE-1 (deux chemins de mise à jour acceptant une référence d'une autre ferme), HAUTE-2 (dépendances npm), HAUTE-3 (ValidationPipe au runtime `tsx`, préexistant), MOYENNE-4 (`fermes.actif` sans effet), MOYENNE-5 (connexion `lawibrahim@avipoul.com` et état de `avipoul` non prouvés côté review) et les points FAIBLE frontend/documentation. La suite revient à Hifadhui (`security`), Zawadi (`visual_qa`) et au contrôle `integrated`.
+VALIDÉ AVEC RÉSERVES : l'état courant après R-2 à R-7 est solide sur le plan qualité - isolation inter-fermes prouvée par 134 contrôles A/B que j'ai rejoués (injections de FK, listes, écritures et suppressions croisées, support, exports, recherche, rapports, synchronisation, stock vétérinaire concurrent), audits backend et frontend à 0 vulnérabilité, typechecks backend/scripts, typecheck, lint (0 erreur) et build frontend, versioning 2.3.0 et `git diff --check` au vert - sans `CRITIQUE` ni `HAUTE` restant vérifié dans le code. Les réserves portent sur le run CI GitHub non confirmé (corrections non poussées, `integrated` KO), la connexion `lawibrahim@avipoul.com` différée par décision propriétaire, la cause racine du `ValidationPipe` toujours présente malgré la mitigation `ValidBody`, et les points FAIBLE (pagination du journal support non câblée, infobulle, avertissements, duplication, documentation). La suite appartient au propriétaire pour pousser et confirmer le run CI, puis à `integrated` ; aucun code source modifié, aucun commit, push, tag ou release effectué par cette review.

@@ -8,7 +8,6 @@ import { AppLogger } from '../logger/logger.service.js';
 import { requireEnv } from '../common/env.js';
 import { computePasswordVersion, passwordVersionMatches } from './token-version.js';
 import { SUPERADMIN_ROLE, isKnownRole } from '../common/constants.js';
-import { requireEnv } from '../common/env.js';
 
 @Injectable()
 export class JwtStrategy extends PassportStrategy(Strategy) {

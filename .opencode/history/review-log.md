@@ -978,3 +978,114 @@ Exécutions et inspections de la review, le 2026-12-17 :
 
 CORRECTIONS NÉCESSAIRES : le socle livré est cohérent et bien gardé - inscription ferme + admin transactionnelle sans escalade, superadmin seedé côté serveur uniquement, rôles et ferme rechargés depuis la base, `/superadmin` et `/utilisateurs` correctement protégés, gestion des utilisateurs limitée à la ferme, support journalisé et masqué, panneau frontend complet et routé par rôle, avec typechecks, lint, build et contrôle de version au vert. Mais le multi-fermes n'est pas encore opérant : les écritures métier ne renseignent jamais `ferme_id` alors que le support et les compteurs le filtrent (HAUTE-1), les lectures métier restent globales entre fermes (HAUTE-1), et les contraintes globales de numérotation de cycle, de cycle en cours et de paramétrage empêchent deux fermes de coexister (HAUTE-2) ; s'y ajoute le problème préexistant de validation DTO au runtime `tsx` (HAUTE-3) et des réserves moyennes et faibles. Le rework est orienté `build-back` ; les points de sécurité doivent être transmis à Hifadhui avant tout `integrated`.
 
+
+---
+
+Rapport archivé : review.txt MULTI-FERMES-001 du 2026-12-18T04:34:30+00:00 (VALIDÉ AVEC RÉSERVES, reprise R-1, remplacé par la review de l'état courant R-2 à R-7)
+
+task_id: MULTI-FERMES-001
+agent: reviewer
+status: VALIDÉ AVEC RÉSERVES
+completed_at: "2026-12-18T04:34:30+00:00"
+summary: Reprise R-MULTI-FERMES-001-1 revue : l'isolation inter-fermes est désormais appliquée dans les modules métier et prouvée par 96 contrôles A/B rejoués par la review, les typechecks et le versioning passent, avec des réserves HAUTE sur deux chemins de mise à jour acceptant une référence d'une autre ferme, les dépendances npm et la validation DTO au runtime tsx.
+
+# Rapport de review qualité - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
+- Tâche examinée : MULTI-FERMES-001 - Multi-fermes, hiérarchie superadmin/admin/employé et panneau `/superadmin`, reprise `R-MULTI-FERMES-001-1`
+- Version examinée : version applicative `2.3.0` (`CHANGELOG.md`, contrôlée par `node bump_version.js --check`)
+- Scope : `fullstack` (`agents_required: [build-front, build-back]`, contrôles requis `review`, `security`, `visual_qa`, `integrated`)
+- Rapport d'implémentation : `.opencode/resume/fullstack.txt` - section frontend d'Ali (`stage_status: TERMINÉ`) et section backend de Bamse (`stage_status: TERMINÉ`, reprise datée 2026-12-17T20:06:32+00:00). Les deux sections sont terminées, condition nécessaire à cette review.
+- Consigne de reprise : `.opencode/resume/plan.txt`, section « Reprise `R-MULTI-FERMES-001-1` - vérification architecte » du 2026-12-17T19:27:16+00:00 (Lawibrahim), complétée par l'en-tête `next_agents: [reviewer]` et `controls_to_replay`.
+- Note de traçabilité : `.opencode/resume/backend.txt` contient toujours le rapport TEST-SEED-001 (2026-12-07) et ne couvre pas MULTI-FERMES-001 ; la source réelle du travail examiné est la section backend de `fullstack.txt`.
+- Auteur : Hadji (agent `reviewer`)
+- Date : 2026-12-18T04:34:30+00:00
+- Ancien rapport : ma review MULTI-FERMES-001 du 2026-12-17T19:08:34+00:00 (`CORRECTIONS NÉCESSAIRES`, première passe), intégralement archivée dans `.opencode/history/review-log.md` avant remplacement.
+- Portée : qualité de la reprise après la vérification architecte, cohérence avec le plan, régressions et contrôles. Aucun code source, script, migration, donnée, commit, push ou tag modifié par cette review. Le verdict de sécurité reste celui de Hifadhui ; les points d'isolation ci-dessous doivent lui être transmis.
+
+## Nature du travail examiné
+
+La reprise répond aux findings de la vérification architecte du 19:27 et à ma première review : isolation inter-fermes dans les modules métier, migration appliquée à `avipoul`, contrainte de rôle validée, contrôles d'intégration rejouables, `JWT_SECRET` validé au démarrage et reproduction précise du problème `ValidationPipe`. Bamse a livré `backend/src/common/ferme-scope.ts` (`requireFermeId`, `assertFermeOwned`), un script rejouable `backend/scripts/verify-multi-fermes.ts` (`verify:multi-fermes`), une migration complétée (unicité du numéro de cycle et du paramétrage actif par ferme, `VALIDATE CONSTRAINT`) et des filtres de ferme dans l'ensemble des modules métier.
+
+## Vérifications réalisées
+
+Exécutions et inspections de la review, le 2026-12-18 :
+
+- `yarn --cwd backend typecheck` : code `0`. `yarn --cwd backend typecheck:scripts` : code `0` (rejoués après la reprise).
+- `yarn --cwd backend verify:multi-fermes` : **96 contrôles OK, 0 échec, nettoyage des fermes de vérification vérifié** (rejoué par la review sur la base de développement, script qui refuse la production et toute base dont le nom ne contient pas `dev`/`test`). Couvre : inscriptions A et B, numérotation de cycle redémarrant à 1 par ferme, créations ventes/stocks/santé/vaccinations/pesées/finances/risques/produits/paramétrages/remises/conflits/jobs/alertes dans A, puis refus de B sur lecture, modification, suppression, transfert, exports, recherche, notifications, rapports, synchronisation et support.
+- `yarn --cwd frontend typecheck`, `yarn --cwd frontend lint` (0 erreur, 7 avertissements `react-refresh` préexistants) et `yarn --cwd frontend build` : au vert, rejoués dans cette session avant la reprise ; aucun fichier frontend n'a été modifié depuis (horodatages des sources), donc ces résultats restent valables.
+- `node bump_version.js --check` : code `0`, `Version courante : 2.3.0`, cinq cibles `INCHANGE`. `git diff --check` : code `0` (avertissements CRLF/LF préexistants uniquement).
+- Inspection du code backend : `common/ferme-scope.ts`, `scripts/verify-multi-fermes.ts`, `migrations/2026-12-17_multi_fermes.sql`, `cycles.service.ts`, `cycles.controller.ts`, `cycle.entity.ts`, `clients.service.ts/controller.ts`, `ventes.service.ts/controller.ts`, `stocks.service.ts/controller.ts`, `produits-veterinaires.service.ts/controller.ts`, `sante.service.ts/controller.ts`, `vaccinations.service.ts/controller.ts`, `finances.service.ts/controller.ts`, `alertes.service.ts/controller.ts`, `risques.service.ts/controller.ts`, `parametrages.service.ts/controller.ts`, `remises.service.ts/controller.ts`, `validations.service.ts/controller.ts`, `weighings.service.ts/controller.ts`, `recherche.service.ts/controller.ts`, `rapports.controller.ts`, `export.controller.ts`, `notifications.service.ts`, `sync.service.ts`, `conflits.service.ts`, `common/jobs/verifications.job.ts`, `auth/jwt.strategy.ts`.
+- Non rejoués par la review, repris du rapport et présentés comme tels : application de la migration et du seed à `avipoul`, connexion réelle de `superadmin@avipoul.com` sur `avipoul`, `yarn audit` backend et frontend, observation navigateur. La review n'a pas ouvert la base `avipoul` et ne rend pas de verdict sur son état.
+
+## Problèmes
+
+### CRITIQUE
+
+- Aucun `CRITIQUE` restant vérifié sur les chemins couverts : l'isolation inter-fermes précédemment manquante est désormais appliquée (helper `ferme-scope.ts:9-30`, filtres et vérifications de parent dans les modules) et prouvée par les 96 contrôles rejoués. Les trous résiduels constatés sont classés en HAUTE-1 ci-dessous et doivent être audités par Hifadhui.
+
+### HAUTE
+
+1. Deux chemins de mise à jour acceptent encore une référence appartenant à une autre ferme.
+   - Preuve : `VentesService.update` vérifie le cycle de la vente et un éventuel nouveau `cycle_id`, mais pas un `client_id` fourni dans le DTO, puis applique `vente.update({ ...dto, ... })` (`backend/src/ventes/ventes.service.ts:219-246`) ; `VaccinationsService.update` vérifie l'appartenance de la vaccination et du produit seulement lors d'une réalisation, mais pas un `cycle_id` fourni, puis applique `vaccination.update({ ...dto, ... })` (`backend/src/sante/vaccinations.service.ts:112-130`).
+   - Impact : un compte de la ferme A connaissant l'UUID d'un client ou d'un cycle de la ferme B peut rattacher sa ligne à la donnée de B ; la lecture inclut ensuite le client ou le cycle de B (fuite de données inter-fermes) et les données se retrouvent déplacées ou incohérentes. La précondition (connaître un UUID étranger) limite l'exploitabilité sans l'annuler.
+   - Correction recommandée : vérifier l'appartenance de toute référence acceptée en mise à jour (`client_id`, `cycle_id`, `produit_id`, etc.), puis étendre `verify-multi-fermes.ts` avec ces cas (A tente d'attacher une donnée de B à sa ligne et inversement). Le reste du cloisonnement n'est pas remis en cause.
+
+2. Dépendances npm non résorbées (préexistant, déjà signalé par l'architecte).
+   - Preuve : `yarn --cwd backend audit --groups dependencies` : 9 vulnérabilités (2 hautes, 7 modérées) ; audit frontend rapporté par la vérification architecte : 8 vulnérabilités (4 hautes, 4 modérées). Aucune dépendance ajoutée ni modifiée par ce lot ; non rejoué par la review.
+   - Impact : `audit-dependencies` et `integrated` ne peuvent pas être verts. Correction recommandée : tâche `MONTEE-DEPENDANCES` testée paquet par paquet, ou acceptation explicite du propriétaire avant `integrated` ; ne pas désactiver l'audit.
+
+3. DTO `class-validator` non appliqués au runtime `tsx` (préexistant, désormais précisément reproduit).
+   - Preuve : `fullstack.txt` (reprise, « Contrôle ValidationPipe - reproduit précisément ») : `Reflect.getMetadata('design:paramtypes', ...)` vaut `undefined` sous `tsx` ; `POST /auth/connexion` avec un email invalide répond 401 (service) au lieu d'un 400 de validation. Les DTO sont corrects en test direct, c'est le runtime qui n'applique pas le pipe.
+   - Impact : validation d'entrée de surface incomplète sur toutes les routes ; les endpoints sensibles du lot revalident explicitement côté service, mais le problème reste global. Correction recommandée : tâche dédiée (build `tsc` ou validation explicite systématique) et rejeu des contrôles.
+
+### MOYENNE
+
+4. `fermes.actif` sans effet applicatif.
+   - Preuve : `fermes/ferme.entity.ts:26-27` et `superadmin.service.ts:103` comptent l'état, mais aucun contrôle dans `AuthService.login`/`JwtStrategy` et aucun endpoint de gestion. Une ferme désactivée continue d'accéder à l'application.
+   - Correction recommandée : refuser la connexion et les tokens si la ferme est inactive, prévoir l'action superadmin, ou consigner l'acceptation.
+
+5. Connexion `lawibrahim@avipoul.com` non prouvée et état de `avipoul` non vérifiable par la review.
+   - Preuve : la reprise indique que le compte n'existe pas dans `avipoul` (base vide) ; la migration, le seed et la connexion superadmin sur `avipoul` sont rapportés par Bamse mais la review n'a pas ouvert cette base. Le critère d'acceptation 7 du plan (rattachement par script, `--dry-run` puis réel) n'est donc pas encore satisfait sur `avipoul`.
+   - Correction recommandée : créer le compte par inscription ou script puis prouver les deux connexions réelles, contrôle `integrated` ; documenter la décision de déploiement.
+
+### FAIBLE
+
+6. Support : libellé de section désynchronisé du résultat affiché. `frontend/src/pages/superadmin/Support.tsx:65-66` dérive `sectionLabel` de l'état courant, utilisé pour le succès (`:267-268`) et la visionneuse (`:272`), alors que `result.response.section` porte la section consultée ; changer le sélecteur après succès affiche des données sous un autre libellé. Correction : dériver de la réponse.
+7. Page Admins : une requête HTTP par ferme (`frontend/src/pages/superadmin/Admins.tsx:42-59`) ; latence linéaire au nombre de fermes. Correction : endpoint agrégé paginé ou acceptation documentée.
+8. Utilisateurs : bascule d'activité et bouton Modifier affichés pour un autre admin alors que le backend répond 403 (`frontend/src/pages/Utilisateurs.tsx:210-221` contre `backend/src/auth/auth.service.ts:384-388`). Correction : masquer ou désactiver ces actions.
+9. Journal support tronqué à 200 entrées sans indication (`backend/src/superadmin/superadmin.service.ts:185-189`), alors que l'écran pagine localement. Correction : pagination serveur ou mention explicite.
+10. Corps JSON `null` sur `support-access` : `dto.section` est lu sans garde (`superadmin.service.ts:159-165`), ce qui produit un 500 au lieu d'un 400. Correction : `if (!dto || !isSupportSection(dto.section))`.
+11. Vue d'ensemble : l'infobulle « Tous rôles de ferme » accompagne des comptes actifs/inactifs qui incluent le superadmin (`superadmin.service.ts:104-106`, `Overview.tsx:105` et `:112`). Correction : libellé exact ou filtre par rôle de ferme.
+12. Documentation et traçabilité obsolètes : `backend.txt` contient TEST-SEED-001 ; `auth/dto/register.dto.ts:3-8` décrit encore un rôle forcé `employe` ; `seed/agent_user.seed.ts:11` cite `seedAdmin()` supprimé ; la limite ancienne de `fullstack.txt` (« avipoul n'a pas reçu la migration ») est contredite par la reprise du même fichier, qui doit faire foi.
+13. Duplication de `assertCycleInFerme` dans de nombreux services (ventes, finances, santé, stocks, vaccinations, produits, pesées, validations) : factorisation possible dans `ferme-scope.ts` pour éviter les divergences futures.
+
+## Points conformes
+
+- Isolation : chaque contrôleur métier transmet l'utilisateur authentifié ; le superadmin et les comptes sans ferme sont refusés par `requireFermeId` ; un ID étranger répond 404 sans révéler l'existence (`assertFermeOwned`) ; les enfants de cycle vérifient le cycle parent ; les exports, la recherche, les rapports, les notifications, le support et les jobs filtrent par ferme.
+- Multi-fermes en base : numéro de cycle unique par ferme (index partiel `cycles_ferme_numero_uq`), un seul paramétrage actif par ferme (`parametrages_ferme_actif_uq`), contrainte `users_ferme_role_check` validée, contrainte de rôle élargie à `superadmin` ; la numérotation et le contrôle « cycle en cours » sont désormais par ferme (`cycles.service.ts:131-147`).
+- Rôles : `JwtStrategy` recharge l'utilisateur en base, vérifie `actif`, la révocation, un rôle connu et la cohérence ferme/rôle ; `requireEnv('JWT_SECRET')` remplace la lecture directe ; `/superadmin` réservé à `superadmin`, `/utilisateurs` à `admin` de ferme.
+- Support : motif et section contrôlés, journal écrit à chaque consultation, champs sensibles jamais renvoyés, données filtrées par ferme.
+- Inscription ferme + admin transactionnelle, sans `role` ni `ferme_id` choisis par le client ; superadmin créé uniquement par le seed.
+- Qualité/versioning : typechecks backend et scripts rejoués après la reprise, frontend au vert (inchangé depuis), `bump_version.js --check` à `2.3.0`, `git diff --check` propre ; aucun commit, push, tag ou release.
+
+## Recommandations
+
+1. Corriger HAUTE-1 (références étrangères en mise à jour) puis étendre `verify-multi-fermes.ts` avec ces cas ; c'est le seul trou d'isolation concret restant constaté.
+2. Traiter HAUTE-2 par la tâche `MONTEE-DEPENDANCES` ou une acceptation explicite du propriétaire avant `integrated` ; traiter HAUTE-3 (ValidationPipe) dans une tâche dédiée.
+3. Transmettre à Hifadhui l'ensemble des points d'isolation (HAUTE-1, MOYENNE-4) pour l'audit `security` ; ne pas considérer cette review comme un verdict de sécurité.
+4. Faire réaliser par Zawadi la QA visuelle réelle (`visual_qa`) après intégration sur `/superadmin`, `/utilisateurs` et `/dashboard`, puis le contrôle `integrated`.
+5. Consigner par Lawibrahim la décision sur `avipoul` : compte `lawibrahim@avipoul.com` à créer, connexions à prouver, dépendances à accepter ou corriger.
+
+## Limites de la review
+
+- Aucun accès à `avipoul` : la migration, le seed et les connexions réelles qui y sont rapportés ne sont pas vérifiés par la review. Les contrôles rejoués portent sur la base de développement via le script du projet.
+- `verify:multi-fermes` couvre les opérations listées dans son script, pas tous les champs de tous les DTO de mise à jour : HAUTE-1 illustre cette limite.
+- Audits de dépendances non rejoués ; 7 avertissements `react-refresh`, « No license field » et observations navigateur repris des rapports, pas réexécutés ici.
+- Aucune suite de tests automatisés framework déclarée : le script de vérification multi-fermes est le seul harnais rejouable livré.
+- Les contrôles `security`, `visual_qa` et `integrated` restent à réaliser ; cette review ne vaut pas leur clôture.
+
+## Verdict
+
+VALIDÉ AVEC RÉSERVES : la reprise corrige le blocage principal - l'isolation inter-fermes est implémentée dans les modules métier et prouvée par 96 contrôles A/B que j'ai rejoués moi-même (numérotation de cycle par ferme, refus de B sur lecture/écriture/suppression/transfert/exports/recherche/rapports/sync/support, nettoyage vérifié) - et les typechecks backend/scripts, le frontend inchangé, `bump_version.js --check` et `git diff --check` passent. Les réserves portent sur HAUTE-1 (deux chemins de mise à jour acceptant une référence d'une autre ferme), HAUTE-2 (dépendances npm), HAUTE-3 (ValidationPipe au runtime `tsx`, préexistant), MOYENNE-4 (`fermes.actif` sans effet), MOYENNE-5 (connexion `lawibrahim@avipoul.com` et état de `avipoul` non prouvés côté review) et les points FAIBLE frontend/documentation. La suite revient à Hifadhui (`security`), Zawadi (`visual_qa`) et au contrôle `integrated`.
+

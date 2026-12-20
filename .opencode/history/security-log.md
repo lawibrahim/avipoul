@@ -1773,3 +1773,83 @@ Aucun.
 ## Verdict
 
 VALIDÃ‰ AVEC RÃ‰SERVES : la reprise R-4 ne prÃ©sente aucun dÃ©faut de sÃ©curitÃ© constatÃ© - l'inscription n'expose aucun champ privilÃ©giÃ©, le profil ne renvoie que des champs sÃ»rs avec la ferme nommÃ©e ou `null`, la quantitÃ© utilisÃ©e des vaccinations est validÃ©e dÃ¨s qu'elle est fournie, les restrictions d'interface et d'a11y sont en place, et les 132 contrÃ´les inter-fermes passent sans Ã©chec avec nettoyage. Les rÃ©serves restent HAUTE-S2 (dÃ©pendances prÃ©existantes, `integrated` bloquÃ©), MOYENNE-5 (connexion `lawibrahim@avipoul.com` sur `avipoul` reportÃ©e par dÃ©cision propriÃ©taire, porte PowerSync toujours fermÃ©e) et les points FAIBLE documentaires et frontend. Aucun `CRITIQUE` ni dÃ©faut d'isolation inter-fermes restant constatÃ©.
+# Archive MULTI-FERMES-001 - security.txt - audit 5 (R-7, audits à 0)
+
+task_id: MULTI-FERMES-001
+agent: security
+status: VALIDÃ‰ AVEC RÃ‰SERVES
+completed_at: "2026-12-19T22:40:27+00:00"
+summary: RÃ©audit R-MULTI-FERMES-001-5 (loading, toast, prÃ©nom) : le prÃ©nom est obligatoire cÃ´tÃ© serveur (400 si absent, non textuel ou vide aprÃ¨s trim) et prouvÃ© par 134 contrÃ´les inter-fermes OK ; les chargements terminent sur une ferme sans cycle, le toast est idempotent et le message 400 serveur est affichÃ© ; restent les dÃ©pendances vulnÃ©rables prÃ©existantes et la connexion lawibrahim@avipoul.com reportÃ©e.
+
+# Rapport sÃ©curitÃ© - AVIPOUL
+
+- Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`).
+- TÃ¢che : `MULTI-FERMES-001` - multi-fermes, superadmin plateforme, admin de ferme et espace `/superadmin`, scope `fullstack`, version applicative `2.3.0`.
+- Auteur : Hifadhui (agent `security`).
+- Horodatage systÃ¨me relevÃ© : `2026-12-19T22:40:27+00:00`.
+- RÃ©audit de la reprise `R-MULTI-FERMES-001-5` (`plan.txt`, consigne du 2026-12-19T21:53:52+00:00, `next_agents: [security]`) aprÃ¨s la livraison frontend d'Ali (`fullstack.txt`, 2026-12-19T22:12:58+00:00) et la livraison backend de Bamse (`fullstack.txt`, 2026-12-19T22:23:16+00:00). Mes rapports prÃ©cÃ©dents sont archivÃ©s dans `.opencode/history/security-log.md`.
+- Ã‰criture : `.opencode/resume/security.txt` en sortie ; aucun code source, migration, donnÃ©e, configuration, secret, commit, push ou tag modifiÃ© par cet audit.
+
+## VÃ©rifications rejouÃ©es
+
+```text
+yarn --cwd backend typecheck              â†’ code 0
+yarn --cwd backend typecheck:scripts      â†’ code 0
+yarn --cwd backend verify:multi-fermes    â†’ 134 contrÃ´les OK, 0 Ã©chec, nettoyage vÃ©rifiÃ©
+yarn --cwd backend audit --groups dependencies   â†’ 9 vulnÃ©rabilitÃ©s (2 hautes, 7 modÃ©rÃ©es), inchangÃ©
+yarn --cwd frontend audit --groups dependencies  â†’ 8 vulnÃ©rabilitÃ©s (4 hautes, 4 modÃ©rÃ©es), inchangÃ©
+yarn --cwd frontend typecheck             â†’ code 0
+yarn --cwd frontend lint                  â†’ 0 erreur, 7 avertissements react-refresh prÃ©existants
+yarn --cwd frontend build                 â†’ code 0
+node bump_version.js --check             â†’ 2.3.0, toutes les cibles INCHANGE
+git diff --check                         â†’ code 2, uniquement `.opencode/history/qa-log.md:471 new blank line at EOF` ; aucun fichier backend, frontend ou .github en cause
+```
+
+## Livraisons R-5 vÃ©rifiÃ©es
+
+1. **PrÃ©nom obligatoire Ã  l'inscription (contrat serveur).** `AuthService.registerFermeAdmin` (`auth.service.ts:89-94`) refuse par `400` tout `prenom` qui n'est pas une chaÃ®ne ou qui est vide aprÃ¨s `trim` ; la valeur Ã©crite en base est `dto.prenom.trim()` (`:116`). La validation est dans le service car l'hÃ©ritage de `@IsOptional` dans `RegisterDto` rend la validation DTO seule insuffisante ; la garantie ne repose pas sur le seul frontend. `verify:multi-fermes` rejoue Â« inscription : prÃ©nom absent â†’ 400 Â» et Â« inscription : prÃ©nom vide â†’ 400 Â», et fournit un prÃ©nom dans les inscriptions valides A et B.
+2. **Affichage du 400 serveur cÃ´tÃ© formulaire.** `Inscription.tsx:112-117` lit `response.data.message` en cas de 400 et affiche le message serveur s'il est textuel, sinon un rappel des champs requis : une requÃªte hors UI qui contourne la validation client reste lisible par l'utilisateur.
+3. **Chargements terminÃ©s sur une ferme sans cycle.** `Stocks.tsx:101`, `Sante.tsx:87` et `:106`, `Depenses.tsx:83`, `Ventes.tsx:141` remettent l'Ã©tat de chargement concernÃ© Ã  `false` quand aucun cycle n'est sÃ©lectionnÃ©, au lieu de laisser un chargement permanent.
+4. **Toast unique sur `/parametrage`.** `Parametrage.tsx:109-130` utilise une garde `useRef` (`aNotifieParametrageAbsent`) pour n'afficher qu'une fois le message Â« Aucun paramÃ©trage actif Â» malgrÃ© le double effet de `StrictMode`, sans dÃ©sactiver `StrictMode`.
+
+Aucun dÃ©faut de sÃ©curitÃ© n'est constatÃ© sur ces livraisons : aucune donnÃ©e privilÃ©giÃ©e n'est exposÃ©e, aucune validation client ne remplace la validation serveur.
+
+## ProblÃ¨mes restants
+
+### CRITIQUE
+
+Aucun.
+
+### HAUTE
+
+1. **HAUTE-S2 - dÃ©pendances npm vulnÃ©rables (prÃ©existant, non rÃ©solu).** Backend : 9 vulnÃ©rabilitÃ©s (2 hautes `brace-expansion`, 7 modÃ©rÃ©es `file-type` x2, `@nestjs/core`, `brace-expansion`, `semver` x2, `glob`) ; frontend : 8 (4 hautes `react-router`, `follow-redirects` x3 ; 4 modÃ©rÃ©es `react-router` x3, `@dicebear/initials`). Aucune dÃ©pendance ajoutÃ©e ni modifiÃ©e par le lot. `audit-dependencies` et `integrated` restent rouges. Correction : tÃ¢che `MONTEE-DEPENDANCES` testÃ©e paquet par paquet ou acceptation explicite et documentÃ©e du propriÃ©taire.
+
+### MOYENNE
+
+2. **MOYENNE-5 - connexion `lawibrahim@avipoul.com` sur `avipoul` non prouvÃ©e.** DÃ©cision propriÃ©taire du 2026-12-19 : `avipoul` ne contient que le superadmin et la connexion sera crÃ©Ã©e par le parcours d'inscription dÃ©sormais livrÃ© ; la porte PowerSync exige toujours la preuve rÃ©elle des deux connexions. `avipoul` n'est pas accessible depuis cet environnement (`DATABASE_URL` pointe `avipoul_dev`).
+
+### FAIBLE
+
+3. `git diff --check` global en code 2 Ã  cause d'une ligne vide en fin de `.opencode/history/qa-log.md` (journal d'un autre agent) : contrÃ´le documentaire, pas un dÃ©faut de code. Les fichiers backend, frontend et .github sont propres.
+4. Masquage support fondÃ© sur le nom des clÃ©s uniquement (`superadmin.service.ts`) : une valeur libre contenant un secret ne serait pas masquÃ©e. DÃ©fense en profondeur.
+5. Mode hors-ligne frontend : jeton `offline:<uuid>` et identifiants locaux (hash SHA-256 non salÃ©, repli FNV) dans `localStorage` (`AuthContext.tsx`, `auth.service.ts`) ; prÃ©existant, jamais reconnu par le backend.
+
+## Points conformes
+
+- Inscription publique : transaction ferme + admin, `role = 'admin'` et `ferme_id` forcÃ©s cÃ´tÃ© serveur, `prenom` obligatoire validÃ© cÃ´tÃ© service, aucun champ privilÃ©giÃ© acceptÃ© ; email existant en 409 ; aucune route `/auth` ne crÃ©e de superadmin.
+- `GET /auth/profil` : champs sÃ»rs seulement, ferme nommÃ©e pour un compte de ferme, `null` pour le superadmin.
+- `/superadmin` : guards JWT/rÃ´les/throttle, rÃ©servÃ© au superadmin sans ferme ; `/utilisateurs` rÃ©servÃ© Ã  l'admin de ferme ; 404 inter-fermes et 403 sur un autre admin.
+- Support : motif et section obligatoires, journal Ã  chaque consultation, donnÃ©es filtrÃ©es et masquÃ©es.
+- Isolation inter-fermes : 134 contrÃ´les A/B rejouÃ©s, nettoyage vÃ©rifiÃ© ; contrainte de rÃ´le stricte validÃ©e ; `ferme_id NOT NULL` sur les tables racine mÃ©tier ; ferme inactive refusÃ©e.
+- Frontend : aucun `dangerouslySetInnerHTML` dans les Ã©crans concernÃ©s, aucune donnÃ©e sensible stockÃ©e par le panneau plateforme, gardes React considÃ©rÃ©es comme UX seulement.
+
+## Limites
+
+- `avipoul` non accessible depuis cet environnement : migration, seed et connexions rÃ©elles non rejouÃ©s ; `avipoul_dev` seule a Ã©tÃ© utilisÃ©e par les contrÃ´les.
+- Aucune QA navigateur de ma part : les observations d'interface R-5 sont celles d'Ali et de Zawadi, non rÃ©observÃ©es ici.
+- Les vulnÃ©rabilitÃ©s de dÃ©pendances ne mesurent pas l'exploitabilitÃ© rÃ©elle dans l'application ; aucune exploitation n'a Ã©tÃ© tentÃ©e.
+- Le service PDF (Python), Tauri/Cargo et la configuration de dÃ©ploiement ne sont pas modifiÃ©s par ce lot et ne sont pas couverts.
+
+## Verdict
+
+VALIDÃ‰ AVEC RÃ‰SERVES : la reprise R-5 ne prÃ©sente aucun dÃ©faut de sÃ©curitÃ© constatÃ© - le prÃ©nom est exigÃ© et validÃ© cÃ´tÃ© serveur (absent, non textuel ou vide â†’ 400) sans dÃ©pendre du client, les chargements terminent sur une ferme sans cycle, le toast est idempotent, et les 134 contrÃ´les inter-fermes passent sans Ã©chec avec nettoyage. Les rÃ©serves restent HAUTE-S2 (dÃ©pendances prÃ©existantes, `integrated` bloquÃ©), MOYENNE-5 (connexion `lawibrahim@avipoul.com` sur `avipoul` non prouvÃ©e) et les points FAIBLE documentaires et frontend. Aucun `CRITIQUE` ni dÃ©faut d'isolation inter-fermes restant constatÃ©.

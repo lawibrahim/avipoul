@@ -6,9 +6,8 @@ scope: fullstack
 agents_required: [build-front, build-back]
 controls_required: [review, security, visual_qa, integrated]
 controls: {review: OK, security: OK, visual_qa: OK, integrated: OK}
-reprise: R-MULTI-FERMES-001-6
-controls_to_replay: [integrated]
-completed_at: "2026-12-20T09:59:06+00:00"
+reprise: R-MULTI-FERMES-001-7
+completed_at: "2026-12-20T11:35:29+00:00"
 summary: Ajouter les fermes, le rôle superadmin seedé, l’admin de ferme, le panneau /superadmin et le script de rattachement, avec isolation stricte par ferme.
 
 ## MULTI-FERMES-001 - Fermes, superadmin et espace /superadmin
@@ -886,6 +885,52 @@ integrated  : à rejouer
 - `qa.txt` avec `task_id: MULTI-FERMES-001`, `agent: qa`, `completed_at`, `summary`.
 - Verdict `VALIDÉ`, `VALIDÉ AVEC RÉSERVES` ou `À COMPLÉTER`.
 - `controls.integrated` mis à jour par Lawibrahim après le verdict : `VALIDÉ` / `VALIDÉ AVEC RÉSERVES` → `OK` ; `À COMPLÉTER` → `En attente`.
+
+### Reprise `R-MULTI-FERMES-001-7` - échecs CI après merge
+
+- Date : `2026-12-20T10:36:00+00:00`.
+- Source : GitHub Actions run `50612667484`, commit `1ca5567fa181bae5c2c3604a1da66be945ce34e8`, `Security Scan` `1/3`.
+- Bamse a livré le `2026-12-20T10:46:09+00:00` : import `requireEnv` unique et résolution `semver >=7.8.6`. Audits backend et frontend vérifiés par l’architecte à `0` ; `134` contrôles inter-fermes OK.
+- Hifadhui a rendu `VALIDÉ AVEC RÉSERVES` le `2026-12-20T10:55:23+00:00`.
+- Zawadi a rendu `VALIDÉ AVEC RÉSERVES` le `2026-12-20T11:05:19+00:00` : contrôles locaux OK, audits backend/frontend à `0`, doublon corrigé. Réserve : run GitHub `3/3` non confirmé car les corrections ne sont pas encore poussées.
+- `visual_qa` reste `OK` : aucun changement frontend fonctionnel depuis son verdict précédent.
+- `review.txt` existant porte sur `R-1` (2026-12-18) et ne couvre pas R-2 à R-7. `Next agent : Hadji (reviewer)` pour rejouer `review` sur l’état actuel.
+- `controls`: rejoués après correction ; `integrated` reste `KO` jusqu’au prochain run CI complet.
+
+#### Échecs observés avec `gh`
+
+1. **`lint-and-typecheck` - `Backend — Install & Lint` : `HAUTE`.**
+   - `backend/src/auth/jwt.strategy.ts` lignes 8 et 11 : deux imports identiques `requireEnv` depuis `../common/env.js`.
+   - `TS2300 Duplicate identifier 'requireEnv'`.
+   - Correction : supprimer un des deux imports, puis `yarn --cwd backend typecheck`.
+   - Le frontend `lint/typecheck` a déjà passé dans ce job.
+
+2. **`audit-dependencies` - `Audit Backend` : `MOYENNE`.**
+   - `2` vulnérabilités `semver` modérées, `Patched in >=7.8.6`.
+   - Chemins : `sequelize > semver` et `@nestjs/jwt > jsonwebtoken > semver`.
+   - Correction : forcer une version `semver >=7.8.6` par résolution testée ou montée contrôlée, puis `yarn --cwd backend audit --groups dependencies` doit renvoyer `0`.
+   - `Audit Frontend` est `skipped` ; après correction backend, rejouer `yarn --cwd frontend audit --groups dependencies` et traiter séparément si nécessaire.
+
+3. **`bandit` : succès.** Aucun correctif.
+
+#### Critères d’acceptation
+
+```text
+yarn --cwd backend typecheck                      OK
+yarn --cwd backend audit --groups dependencies    0 vulnérabilité
+yarn --cwd frontend typecheck                     OK
+yarn --cwd frontend lint                          OK
+yarn --cwd frontend build                         OK
+yarn --cwd frontend audit --groups dependencies   relevé
+git diff --check                                 OK
+Security Scan GitHub                             3/3 jobs success
+```
+
+#### Suite
+
+- Bamse corrige le doublon et la dépendance `semver`, puis pousse.
+- Hifadhui rejoue `security` ; Zawadi rejoue `integrated` si le code applicatif change.
+- `HAUTE-S2` reste le seul blocage structurel tant que l’audit n’est pas à zéro ou explicitement accepté.
 
 ### Verdict attendu
 

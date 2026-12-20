@@ -128,8 +128,8 @@ GET  /superadmin/support/audit
 agent: build-back
 stage_status: TERMINÉ
 verdict: TERMINÉ
-completed_at: "2026-12-19T22:23:16+00:00"
-summary: Reprises R-MULTI-FERMES-001-1 à R-MULTI-FERMES-001-5 traitées : isolation par ferme dans tous les modules métier, validation explicite des corps, allowlists et FK vérifiées, utiliserStock validé et atomique, profil renvoyant la ferme, quantite_utilisee validée dès qu'elle est fournie, prénom obligatoire à l'inscription ; 134 contrôles A/B rejouables au vert. Restent les dépendances (tâche séparée).
+completed_at: "2026-12-20T10:46:09+00:00"
+summary: Reprise R-MULTI-FERMES-001-7 traitée : import dupliqué de requireEnv supprimé (typecheck backend OK) et résolution semver >=7.8.6 ajoutée ; audits backend et frontend à 0 vulnérabilité, verify:multi-fermes 134 contrôles OK, frontend typecheck/lint/build au vert.
 
 - Projet : AVIPOUL (source : `project.name` dans `.opencode/sayrhazi.yaml`)
 - Tâche : `MULTI-FERMES-001` — multi-fermes, rôles superadmin/admin de ferme et espace `/superadmin`, scope `fullstack`, étape backend de Bamse après Ali
@@ -430,6 +430,47 @@ summary: Reprises R-MULTI-FERMES-001-1 à R-MULTI-FERMES-001-5 traitées : isola
 - Frontend : non modifié par cette étape ; les résultats d'Ali (typecheck, lint 0 erreur, build) restent valables sur les mêmes fichiers.
 
 - Verdict Bamse (reprise 5) : `TERMINÉ`. Prêt pour Zawadi (`visual_qa`) et `integrated` (toujours `KO` sur `HAUTE-S2`).
+
+### Reprise R-MULTI-FERMES-001-7 - échecs CI après merge
+
+- Date : 2026-12-20T10:46:09+00:00
+- Auteur : Bamse (`build-back`), après le run GitHub Actions `50612667484` (commit `1ca5567`, `Security Scan` 1/3).
+
+#### `HAUTE` - `lint-and-typecheck` : doublon d'import corrigé
+
+- `backend/src/auth/jwt.strategy.ts` importait deux fois `requireEnv` depuis `../common/env.js` (`TS2300 Duplicate identifier`). Un seul import conservé.
+- `yarn --cwd backend typecheck` : code 0.
+
+#### `MOYENNE` - `audit-dependencies` : semver corrigé
+
+- `backend/package.json` : résolution ajoutée `"semver": ">=7.8.6"` (chemins `sequelize > semver` et `@nestjs/jwt > jsonwebtoken > semver`), puis `yarn install` (lockfile mis à jour).
+- `yarn --cwd backend audit --groups dependencies` : **0 vulnérabilité** (235 paquets audités), code 0.
+- `yarn --cwd frontend audit --groups dependencies` : **0 vulnérabilité** (211 paquets audités), code 0 - relevé demandé, rien à corriger.
+- Résolutions existantes conservées telles quelles ; aucune autre dépendance montée.
+
+#### Fichiers modifiés
+
+- `backend/src/auth/jwt.strategy.ts` (doublon d'import).
+- `backend/package.json` (résolution semver).
+- `backend/yarn.lock` (application de la résolution).
+- `.opencode/resume/fullstack.txt` (cette section).
+
+#### Contrôles rejoués
+
+- `yarn --cwd backend typecheck` : code 0 ; `yarn --cwd backend typecheck:scripts` : code 0.
+- `yarn --cwd backend verify:multi-fermes` : **134 contrôles OK**, nettoyage vérifié.
+- `yarn --cwd backend audit --groups dependencies` : 0 vulnérabilité.
+- `yarn --cwd frontend typecheck` : code 0 ; `lint` : 0 erreur, 7 avertissements préexistants ; `build` : réussi.
+- `yarn --cwd frontend audit --groups dependencies` : 0 vulnérabilité.
+- `node bump_version.js --check` : code 0 ; `git diff --check` : code 0.
+
+#### Limites
+
+- Aucun commit ni push effectué : le dépôt contient des modifications non validées et je ne pousse jamais sans autorisation explicite du propriétaire. Le prochain run `Security Scan` GitHub nécessite donc que le propriétaire pousse.
+- `bandit` déjà en succès, non rejoué.
+- `integrated` reste `KO` jusqu'au prochain run complet.
+
+- Verdict Bamse (reprise 7) : `TERMINÉ` - doublon et semver corrigés, audits à 0, contrôles locaux au vert.
 
 ## Étape frontend - Ali (reprise R-MULTI-FERMES-001-4)
 

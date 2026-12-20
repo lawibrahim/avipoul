@@ -1,87 +1,68 @@
 task_id: MULTI-FERMES-001
 agent: qa
 status: VALIDÉ AVEC RÉSERVES
-completed_at: "2026-12-20T09:56:57+00:00"
-summary: Contrôle integrated : tous les contrôles machine rejoués sont verts (typechecks, lint, build, versioning, git diff --check, 134 contrôles inter-fermes) et les parcours réels admin, employé, inscription, isolation, stock et états UI sont conformes ; restent ouverts les audits de dépendances (backend 9, frontend 8), la connexion superadmin en 401 avec le mot de passe documenté et les points FAIBLE connus.
+completed_at: "2026-12-20T11:05:19+00:00"
+summary: Reprise R-MULTI-FERMES-001-7 : tous les critères d'acceptation locaux passent (backend typecheck, audits backend et frontend à 0, frontend typecheck/lint/build, git diff --check) et le doublon d'import requireEnv est corrigé ; le critère « Security Scan GitHub 3/3 » ne peut pas être confirmé car les corrections ne sont pas poussées et le run distant 50612667484 est encore en échec.
 
 # Rapport QA - AVIPOUL
 
 - Projet : AVIPOUL (source unique : `project.name` dans `.opencode/sayrhazi.yaml`)
-- Tâche : MULTI-FERMES-001 - contrôle final `integrated`, reprise `R-MULTI-FERMES-001-6` (scope `fullstack`, source `.opencode/resume/fullstack.txt`)
+- Tâche : MULTI-FERMES-001 - reprise `R-MULTI-FERMES-001-7` (échecs CI après merge), contrôle `integrated` (scope `fullstack`, source `.opencode/resume/fullstack.txt`)
 - Auteur : Zawadi (agent `qa`, contrôle `integrated`)
-- Date : 2026-12-20T09:56:57+00:00
-- Mode de test : navigateur réel (Playwright) sur `http://localhost:5173` et `http://localhost:4000` (serveurs déjà en service) et rejeu des commandes du projet. Fermes jetables créées par le formulaire puis supprimées en base ; base `avipoul` non sollicitée. Aucun secret reproduit.
+- Date : 2026-12-20T11:05:19+00:00
+- Mode de test : rejeu des commandes du projet et lecture du run GitHub Actions via `gh`. Aucun push, commit ou modification du dépôt. Aucun secret reproduit.
 
-## Acquis des contrôles précédents
+## Objet du contrôle
 
-`review : OK`, `security : OK`, `visual_qa : OK` au sens du mapping, conformément aux verdicts de Hadji, Hifadhui et de mes rapports antérieurs (archivés dans `.opencode/history/qa-log.md`). Ce rapport ne rejoue que l'intégration.
+Après le run GitHub Actions `50612667484` en échec (`Security Scan` 1/3) sur le commit `1ca5567`, Bamse a corrigé le doublon d'import `requireEnv` et la dépendance `semver`, puis Hifadhui a rendu `VALIDÉ AVEC RÉSERVES` le 2026-12-20T10:55:23+00:00. Le plan me transmet `integrated` pour confirmer les critères d'acceptation, dont le run GitHub `3/3`.
 
-## Contrôles machine rejoués (réels)
+## Contrôles rejoués (réels)
 
 ```text
-yarn --cwd backend typecheck            → OK
-yarn --cwd backend typecheck:scripts    → OK
-yarn --cwd frontend typecheck           → OK
-yarn --cwd frontend lint                → OK, 0 erreur, 7 avertissements react-refresh préexistants
-yarn --cwd frontend build               → OK
-node bump_version.js --check           → code 0, 2.3.0 INCHANGÉ
-git diff --check                       → code 0 (après suppression de la ligne vide EOF de .opencode/history/qa-log.md)
-yarn --cwd backend verify:multi-fermes  → 134 contrôles OK, nettoyage vérifié
-yarn --cwd backend audit --groups dependencies  → 9 vulnérabilités (7 modérées, 2 hautes)
-yarn --cwd frontend audit --groups dependencies → 8 vulnérabilités (4 modérées, 4 hautes)
+yarn --cwd backend typecheck                     → OK
+yarn --cwd backend audit --groups dependencies    → 0 vulnérabilité (235 paquets audités)
+yarn --cwd frontend typecheck                    → OK
+yarn --cwd frontend lint                         → OK, 0 erreur, 7 avertissements préexistants
+yarn --cwd frontend build                        → OK
+yarn --cwd frontend audit --groups dependencies   → 0 vulnérabilité (211 paquets audités)
+git diff --check                                → code 0
 ```
 
-## Parcours réels en navigateur
+- `backend/src/auth/jwt.strategy.ts` ne contient plus qu'un seul import `requireEnv` (ligne 9) : le `TS2300 Duplicate identifier` est corrigé.
+- Les deux audits de dépendances sont désormais à 0, ce qui lève `HAUTE-S2` sur les vulnérabilités signalées.
 
-### Admin de ferme (compte E2E de la ferme AVIPOUL)
+## Run GitHub - NON CONFIRMÉ
 
-1. `/dashboard` : rendu complet avec données réelles (cycle en cours, ventes et dépenses, comparatif des cycles), aucun spinner permanent.
-2. `/utilisateurs` : 17 comptes de la seule ferme AVIPOUL, aucun spinner.
-3. `/parametrage` : toutes les sections rendues (remises, profil, mot de passe, administration), aucun spinner.
-4. `GET /auth/profil` : `ferme { id, nom: "AVIPOUL" }` renvoyée, aucune clé `password`, `hash`, `token` ou `secret`.
+```text
+gh run list --limit 5
+  completed failure  ajout multi-ferme, superadmin et ferme isolée (#32)  Security Scan  main  push  50612667484
+gh run view 50612667484
+  JOBS
+  X audit-dependencies   (X Audit Backend, - Audit Frontend)
+  ✓ bandit
+  X lint-and-typecheck   (✓ Frontend, X Backend Install & Lint)
+```
 
-### Employé (compte E2E employé)
-
-5. Connexion → `/dashboard` accessible.
-6. `/utilisateurs` → redirection vers `/cycles` ; `/superadmin` → page « Accès refusé » 403.
-
-### Inscription (`/inscription`)
-
-7. Email déjà utilisé : message propre « Un compte avec cet email existe déjà… », maintien sur le formulaire (`409` côté API).
-8. Prénom obligatoire côté UI ; `POST /auth/inscription` sans prénom, vide ou non textuel → `400` (vérifié la veille, backend inchangé depuis, non rejoué aujourd'hui).
-9. Inscription valide (ferme jetable QA-Zawadi-R6) : ferme + admin créés, redirection `/dashboard`.
-
-### Isolation, stock et états UI (ferme QA-Zawadi-R6)
-
-10. Isolation : `/utilisateurs` ne liste que son propre admin, aucune donnée de la ferme AVIPOUL.
-11. Stock vétérinaire (produit de test, stock 2) : `0`, `-1`, `"abc"` et `999` → tous `400`, stock final inchangé (2).
-12. `/stocks`, `/sante`, `/depenses`, `/ventes` sans cycle : aucun spinner, états vides affichés.
-13. `/parametrage` : une seule notification « Aucun paramétrage actif » captée par MutationObserver (pas de double toast StrictMode).
-14. Ferme de test supprimée après contrôle (produit, utilisateur et ferme : 0 ligne restante).
-
-### Parcours superadmin - NON OBSERVÉ
-
-15. Connexion `superadmin@avipoul.com` avec le mot de passe documenté : `401 Email ou mot de passe incorrect` (API directe). Diagnostic en base `avipoul_dev` : `role = superadmin`, `actif = true`, `ferme_id` NULL, `password_hash` présent ; le hash ne correspond donc pas au mot de passe courant. Action propriétaire déjà signalée ; en conséquence `/superadmin`, le support et le profil superadmin n'ont pas été rejoués en navigateur aujourd'hui. Ils restent couverts par `verify:multi-fermes` (connexion superadmin, profil sans ferme, support) et par ma QA du 2026-12-18.
+- Le dernier run distant est toujours celui du commit `1ca5567` en échec ; les corrections de Bamse sont dans le working tree local, non poussées (`git status : main...origin/main`, HEAD `1ca5567`).
+- Le critère `Security Scan GitHub 3/3 jobs success` ne peut donc pas être observé. Il le sera après un push du code corrigé, décision du propriétaire : aucun push n'est autorisé sans demande explicite et ce n'est pas dans mon rôle.
 
 ## Problèmes
 
-- **RÉSERVE `HAUTE` - connexion superadmin impossible (401)** avec le mot de passe documenté : l'espace plateforme n'est pas accessible en navigateur ; la ligne en base est saine, le hash doit être réaligné (action propriétaire).
-- **RÉSERVE `HAUTE-S2` - audits de dépendances non résolus** : backend 9 vulnérabilités (2 hautes), frontend 8 (4 hautes) ; `integrated` ne peut pas être strictement vert sans montée testée ou acceptation explicite du propriétaire.
-- **RÉSERVE `MOYENNE-5` - `lawibrahim@avipoul.com` sur `avipoul`** : non prouvé, reporté par décision propriétaire ; porte PowerSync fermée.
-- **FAIBLE restants** : message inline absent pour un prénom d'espaces, actions admin résiduelles, bruit console 403 du superadmin, a11y de la connexion ; ligne vide EOF du journal QA corrigée dans cette session.
+- **RÉSERVE - run GitHub non vert** : le run `Security Scan` sur `main` est encore en échec (audit-dependencies et lint-and-typecheck du backend) car le commit poussé est l'ancien ; à confirmer après push. Les causes sont corrigées localement d'après mes rejeux.
+- **RÉSERVE `MOYENNE-5` héritée** : connexion `lawibrahim@avipoul.com` sur `avipoul` non prouvée (reportée par décision propriétaire).
+- **FAIBLE hérités** : message inline absent pour un prénom d'espaces, bruit console 403 du superadmin, a11y de la connexion ; connexion superadmin de `avipoul_dev` toujours en 401 avec le mot de passe documenté (action propriétaire).
 
 ## Limites
 
-- Parcours superadmin non rejoués en navigateur (connexion bloquée) ; service PDF arrêté (non concerné) ; base `avipoul` non sollicitée.
-- Observation par DOM, MutationObserver, réponses HTTP réelles et sorties de commandes ; aucun rendu déduit du seul code.
-- Aucune suite de tests automatisés déclarée : `verify:multi-fermes` (134 contrôles) est le seul harnais rejouable.
+- Aucun parcours navigateur rejoué dans cette reprise : les corrections sont un import backend et une résolution de dépendance, sans changement d'interface ; ma QA visuelle du 2026-12-20T09:56 reste valable pour le rendu (aucun fichier frontend fonctionnel modifié depuis).
+- Le run GitHub ne peut être confirmé sans push ; je n'ai ni commité ni poussé.
+- Aucune suite de tests automatisés déclarée ; `verify:multi-fermes` (134 contrôles) reste le harnais du projet, non rejoué ici car non demandé par cette reprise ciblée.
 
 ## Suite
 
-- Réaligner le mot de passe superadmin, puis rejouer `/superadmin`, support et profil en navigateur.
-- Trancher `HAUTE-S2` (montée des dépendances ou acceptation explicite) pour un `integrated` strictement vert.
-- Créer et prouver `lawibrahim@avipoul.com` sur `avipoul` avant d'ouvrir PowerSync.
+- Pousser les corrections, puis vérifier le run `Security Scan` (attendu `3/3`) : c'est le dernier critère d'acceptation de la reprise.
+- Prouver `lawibrahim@avipoul.com` sur `avipoul` avant la porte PowerSync.
 
 ## Verdict
 
-VALIDÉ AVEC RÉSERVES : l'intégration est fonctionnelle et reproductible (tous les contrôles machine rejoués au vert, 134 contrôles inter-fermes, parcours admin, employé, inscription, isolation, stock et états UI conformes en navigateur), mais `integrated` ne peut pas être strictement vert tant que les audits de dépendances restent ouverts, que la connexion superadmin échoue en 401 et que `MOYENNE-5` n'est pas prouvé.
+VALIDÉ AVEC RÉSERVES : tous les contrôles d'acceptation locaux sont au vert (typechecks, lint, build, audits backend et frontend à 0, `git diff --check`) et les deux causes des échecs CI sont corrigées localement ; la vérification du run GitHub `3/3` reste à faire après push, et `MOYENNE-5` reste ouvert.

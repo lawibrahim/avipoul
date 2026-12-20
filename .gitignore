@@ -91,8 +91,10 @@ frontend/src-tauri-test.tar
 
 # Les vrais tests projet et scripts `test-*`, `verify-*`, `seed-*` ne sont pas ignorés.
 
-# Brouillons 
+# Brouillons locaux (ne pas versionner)
 AVIPOUL-LOCAL-FIRST-POWERSYNC.md
+/AVIPOUL-POWERSYNC-ROADMAP.md
+/POWERSYNC-SELF-HOSTED.md
 
 # Scripts sensibles
 backend/scripts/reset-superadmin-password.cjs

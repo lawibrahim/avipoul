@@ -617,3 +617,95 @@ La reprise `R-MULTI-FERMES-001-5` me transmet `visual_qa` pour rejouer les Ã©t
 ## Verdict
 
 VALIDÃ‰ AVEC RÃ‰SERVES : les trois corrections de la reprise sont confirmÃ©es en rÃ©el (aucun chargement permanent sur les quatre pages d'une ferme sans cycle, un seul toast de paramÃ©trage, prÃ©nom exigÃ© cÃ´tÃ© UI et `400` cÃ´tÃ© backend pour absent, vide ou non textuel) ; restent un dÃ©faut FAIBLE de message sur prÃ©nom d'espaces et les rÃ©serves hÃ©ritÃ©es (connexion superadmin, `HAUTE-S2`, `MOYENNE-5`).
+
+---
+
+## Archive du 2026-12-20T11:05:19+00:00
+
+Rapport `qa.txt` précédent (MULTI-FERMES-001, contrôle integrated R-6), archivé avant remplacement par le rapport de la reprise R-MULTI-FERMES-001-7.task_id: MULTI-FERMES-001
+agent: qa
+status: VALIDÃ‰ AVEC RÃ‰SERVES
+completed_at: "2026-12-20T09:56:57+00:00"
+summary: ContrÃ´le integrated : tous les contrÃ´les machine rejouÃ©s sont verts (typechecks, lint, build, versioning, git diff --check, 134 contrÃ´les inter-fermes) et les parcours rÃ©els admin, employÃ©, inscription, isolation, stock et Ã©tats UI sont conformes ; restent ouverts les audits de dÃ©pendances (backend 9, frontend 8), la connexion superadmin en 401 avec le mot de passe documentÃ© et les points FAIBLE connus.
+
+# Rapport QA - AVIPOUL
+
+- Projet : AVIPOUL (source unique : `project.name` dans `.opencode/sayrhazi.yaml`)
+- TÃ¢che : MULTI-FERMES-001 - contrÃ´le final `integrated`, reprise `R-MULTI-FERMES-001-6` (scope `fullstack`, source `.opencode/resume/fullstack.txt`)
+- Auteur : Zawadi (agent `qa`, contrÃ´le `integrated`)
+- Date : 2026-12-20T09:56:57+00:00
+- Mode de test : navigateur rÃ©el (Playwright) sur `http://localhost:5173` et `http://localhost:4000` (serveurs dÃ©jÃ  en service) et rejeu des commandes du projet. Fermes jetables crÃ©Ã©es par le formulaire puis supprimÃ©es en base ; base `avipoul` non sollicitÃ©e. Aucun secret reproduit.
+
+## Acquis des contrÃ´les prÃ©cÃ©dents
+
+`review : OK`, `security : OK`, `visual_qa : OK` au sens du mapping, conformÃ©ment aux verdicts de Hadji, Hifadhui et de mes rapports antÃ©rieurs (archivÃ©s dans `.opencode/history/qa-log.md`). Ce rapport ne rejoue que l'intÃ©gration.
+
+## ContrÃ´les machine rejouÃ©s (rÃ©els)
+
+```text
+yarn --cwd backend typecheck            â†’ OK
+yarn --cwd backend typecheck:scripts    â†’ OK
+yarn --cwd frontend typecheck           â†’ OK
+yarn --cwd frontend lint                â†’ OK, 0 erreur, 7 avertissements react-refresh prÃ©existants
+yarn --cwd frontend build               â†’ OK
+node bump_version.js --check           â†’ code 0, 2.3.0 INCHANGÃ‰
+git diff --check                       â†’ code 0 (aprÃ¨s suppression de la ligne vide EOF de .opencode/history/qa-log.md)
+yarn --cwd backend verify:multi-fermes  â†’ 134 contrÃ´les OK, nettoyage vÃ©rifiÃ©
+yarn --cwd backend audit --groups dependencies  â†’ 9 vulnÃ©rabilitÃ©s (7 modÃ©rÃ©es, 2 hautes)
+yarn --cwd frontend audit --groups dependencies â†’ 8 vulnÃ©rabilitÃ©s (4 modÃ©rÃ©es, 4 hautes)
+```
+
+## Parcours rÃ©els en navigateur
+
+### Admin de ferme (compte E2E de la ferme AVIPOUL)
+
+1. `/dashboard` : rendu complet avec donnÃ©es rÃ©elles (cycle en cours, ventes et dÃ©penses, comparatif des cycles), aucun spinner permanent.
+2. `/utilisateurs` : 17 comptes de la seule ferme AVIPOUL, aucun spinner.
+3. `/parametrage` : toutes les sections rendues (remises, profil, mot de passe, administration), aucun spinner.
+4. `GET /auth/profil` : `ferme { id, nom: "AVIPOUL" }` renvoyÃ©e, aucune clÃ© `password`, `hash`, `token` ou `secret`.
+
+### EmployÃ© (compte E2E employÃ©)
+
+5. Connexion â†’ `/dashboard` accessible.
+6. `/utilisateurs` â†’ redirection vers `/cycles` ; `/superadmin` â†’ page Â« AccÃ¨s refusÃ© Â» 403.
+
+### Inscription (`/inscription`)
+
+7. Email dÃ©jÃ  utilisÃ© : message propre Â« Un compte avec cet email existe dÃ©jÃ â€¦ Â», maintien sur le formulaire (`409` cÃ´tÃ© API).
+8. PrÃ©nom obligatoire cÃ´tÃ© UI ; `POST /auth/inscription` sans prÃ©nom, vide ou non textuel â†’ `400` (vÃ©rifiÃ© la veille, backend inchangÃ© depuis, non rejouÃ© aujourd'hui).
+9. Inscription valide (ferme jetable QA-Zawadi-R6) : ferme + admin crÃ©Ã©s, redirection `/dashboard`.
+
+### Isolation, stock et Ã©tats UI (ferme QA-Zawadi-R6)
+
+10. Isolation : `/utilisateurs` ne liste que son propre admin, aucune donnÃ©e de la ferme AVIPOUL.
+11. Stock vÃ©tÃ©rinaire (produit de test, stock 2) : `0`, `-1`, `"abc"` et `999` â†’ tous `400`, stock final inchangÃ© (2).
+12. `/stocks`, `/sante`, `/depenses`, `/ventes` sans cycle : aucun spinner, Ã©tats vides affichÃ©s.
+13. `/parametrage` : une seule notification Â« Aucun paramÃ©trage actif Â» captÃ©e par MutationObserver (pas de double toast StrictMode).
+14. Ferme de test supprimÃ©e aprÃ¨s contrÃ´le (produit, utilisateur et ferme : 0 ligne restante).
+
+### Parcours superadmin - NON OBSERVÃ‰
+
+15. Connexion `superadmin@avipoul.com` avec le mot de passe documentÃ© : `401 Email ou mot de passe incorrect` (API directe). Diagnostic en base `avipoul_dev` : `role = superadmin`, `actif = true`, `ferme_id` NULL, `password_hash` prÃ©sent ; le hash ne correspond donc pas au mot de passe courant. Action propriÃ©taire dÃ©jÃ  signalÃ©e ; en consÃ©quence `/superadmin`, le support et le profil superadmin n'ont pas Ã©tÃ© rejouÃ©s en navigateur aujourd'hui. Ils restent couverts par `verify:multi-fermes` (connexion superadmin, profil sans ferme, support) et par ma QA du 2026-12-18.
+
+## ProblÃ¨mes
+
+- **RÃ‰SERVE `HAUTE` - connexion superadmin impossible (401)** avec le mot de passe documentÃ© : l'espace plateforme n'est pas accessible en navigateur ; la ligne en base est saine, le hash doit Ãªtre rÃ©alignÃ© (action propriÃ©taire).
+- **RÃ‰SERVE `HAUTE-S2` - audits de dÃ©pendances non rÃ©solus** : backend 9 vulnÃ©rabilitÃ©s (2 hautes), frontend 8 (4 hautes) ; `integrated` ne peut pas Ãªtre strictement vert sans montÃ©e testÃ©e ou acceptation explicite du propriÃ©taire.
+- **RÃ‰SERVE `MOYENNE-5` - `lawibrahim@avipoul.com` sur `avipoul`** : non prouvÃ©, reportÃ© par dÃ©cision propriÃ©taire ; porte PowerSync fermÃ©e.
+- **FAIBLE restants** : message inline absent pour un prÃ©nom d'espaces, actions admin rÃ©siduelles, bruit console 403 du superadmin, a11y de la connexion ; ligne vide EOF du journal QA corrigÃ©e dans cette session.
+
+## Limites
+
+- Parcours superadmin non rejouÃ©s en navigateur (connexion bloquÃ©e) ; service PDF arrÃªtÃ© (non concernÃ©) ; base `avipoul` non sollicitÃ©e.
+- Observation par DOM, MutationObserver, rÃ©ponses HTTP rÃ©elles et sorties de commandes ; aucun rendu dÃ©duit du seul code.
+- Aucune suite de tests automatisÃ©s dÃ©clarÃ©e : `verify:multi-fermes` (134 contrÃ´les) est le seul harnais rejouable.
+
+## Suite
+
+- RÃ©aligner le mot de passe superadmin, puis rejouer `/superadmin`, support et profil en navigateur.
+- Trancher `HAUTE-S2` (montÃ©e des dÃ©pendances ou acceptation explicite) pour un `integrated` strictement vert.
+- CrÃ©er et prouver `lawibrahim@avipoul.com` sur `avipoul` avant d'ouvrir PowerSync.
+
+## Verdict
+
+VALIDÃ‰ AVEC RÃ‰SERVES : l'intÃ©gration est fonctionnelle et reproductible (tous les contrÃ´les machine rejouÃ©s au vert, 134 contrÃ´les inter-fermes, parcours admin, employÃ©, inscription, isolation, stock et Ã©tats UI conformes en navigateur), mais `integrated` ne peut pas Ãªtre strictement vert tant que les audits de dÃ©pendances restent ouverts, que la connexion superadmin Ã©choue en 401 et que `MOYENNE-5` n'est pas prouvÃ©.
